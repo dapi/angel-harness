@@ -521,7 +521,7 @@ export class LocaleRuntime {
  * Host preference may replace this provisional value after plugin activation.
  */
 function resolveInitialLocale(locales: readonly LocaleDefinition[], languages?: readonly string[]): LocaleId {
-  return detectBrowserLocale(locales, languages) ?? FALLBACK_LOCALE
+  return locales.find(locale => locale.id === 'ru')?.id ?? detectBrowserLocale(locales, languages) ?? FALLBACK_LOCALE
 }
 
 /**

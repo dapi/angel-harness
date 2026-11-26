@@ -1197,20 +1197,20 @@ export const ru = {
   application: 'Приложение',
   fileMenu: 'Файл',
   closePage: 'Закрыть страницу или окно',
-  aboutMenu: 'О DeepSeek Harness',
+  aboutMenu: 'Об Angel',
   settingsMenu: 'Настройки…',
   aboutProduct: 'DeepSeek Harness',
   aboutVersion: 'Версия V{version}',
-  hideApplication: 'Скрыть DeepSeek Harness',
+  hideApplication: 'Скрыть Angel',
   hideOtherApplications: 'Скрыть других',
   showAllApplications: 'Показать все',
   substitutionsMenu: 'Замены',
   speechMenu: 'Речь',
-  quitApplication: 'Выйти из DeepSeek Harness',
-  openApplication: 'Открыть DeepSeek Harness',
+  quitApplication: 'Выйти из Angel',
+  openApplication: 'Открыть Angel',
   quit: 'Выйти',
   cancel: 'Отмена',
-  quitTitle: 'Выйти из DeepSeek Harness?',
+  quitTitle: 'Выйти из Angel?',
   quitActiveTasks: 'Выполнение задач будет прервано.',
   quitScheduledTasks: 'Запланированные задачи не будут выполняться, пока приложение закрыто.',
   quitActiveAndScheduledTasks: 'Выполнение задач будет прервано, а запланированные задачи не будут выполняться, пока приложение закрыто.',
@@ -1225,7 +1225,7 @@ export const ru = {
   copy: 'Копировать',
   paste: 'Вставить',
   selectAll: 'Выбрать все',
-  startupFailed: 'DeepSeek Harness недоступен.',
+  startupFailed: 'Angel недоступен.',
   fatalSummary: 'Приложение не могло запуститься или неожиданно остановилось.',
   startupAddressInUse: 'Другой экземпляр DSH (например, веб-приложение dsh или настольное приложение) запущен. Они не могут начаться одновременно. Закройте другой работающий экземпляр DSH, а затем перезапустите.',
   diagnosticTruncated: '… Подробности об ошибках сокращены.',
@@ -1240,10 +1240,10 @@ export const ru = {
   restartApplication: 'Перезапустить',
   recoveryOperationFailed: 'Операция восстановления не удалась',
   disableThirdPartyPlugins: 'Отключите сторонние плагины, создайте резервную копию патча профиля и перезапустите.',
-  welcomeTitle: 'DeepSeek Harness',
-  welcomeBrand: 'DeepSeek Harness',
+  welcomeTitle: 'Angel',
+  welcomeBrand: 'Angel',
   welcomeTaglineBefore: 'Добро пожаловать в ',
-  welcomeTaglineBrand: 'DeepSeek Harness',
+  welcomeTaglineBrand: 'Angel',
   welcomeTaglineAfter: '',
   welcomeDescription: 'Развивайте потенциал. Исследуйте интеллект.',
   welcomeAuthStarting: 'Открытие входа в систему…',
@@ -1580,6 +1580,7 @@ export function resolveDesktopLocale(locale: string): DesktopLocale {
 export function resolveDesktopStartupLocale(preference: string | null, languages: readonly string[]): DesktopLocale {
   const selected = preference?.toLowerCase()
   if (selected !== undefined && Object.hasOwn(dictionaries, selected)) return resolveDesktopLocale(selected)
+  if (preference === null) return resolveDesktopLocale('ru')
   for (const language of languages) {
     const primary = language.toLowerCase().split('-')[0]
     if (primary !== undefined && Object.hasOwn(dictionaries, primary)) return resolveDesktopLocale(primary)
