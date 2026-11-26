@@ -278,7 +278,7 @@ describe('SidebarRoot shell', () => {
     />)
 
     expect(screen.getByText('Angel')).toBeTruthy()
-    expect(screen.getByText('1.2.3-rc.4-0123456-dirty')).toBeTruthy()
+    expect(screen.queryByText('1.2.3-rc.4-0123456-dirty')).toBeNull()
     expect(container.querySelector('svg')).not.toBeNull()
   })
 
@@ -303,7 +303,7 @@ describe('SidebarRoot shell', () => {
     />)
 
     expect(screen.getByText('Angel')).toBeTruthy()
-    expect(screen.getByText(expected)).toBeTruthy()
+    expect(screen.queryByText(expected)).toBeNull()
   })
 
   it.each([false, true])('copies the local-build version from the fallback mark and name (darwin=%s)', async (darwin) => {
@@ -338,12 +338,12 @@ describe('SidebarRoot shell', () => {
     expect(copiedToasts()).toEqual(['Version copied'])
     // The brand itself keeps its title and version.
     expect(screen.getByText('Angel')).toBeTruthy()
-    expect(screen.getByText('1.2.3-abcdef0')).toBeTruthy()
+    expect(screen.queryByText('1.2.3-abcdef0')).toBeNull()
     act(() => { vi.advanceTimersByTime(4000) })
     expect(copiedToasts()).toEqual([])
 
     // A refused write claims no success.
-    await act(async () => { fireEvent.click(screen.getByText('1.2.3-abcdef0')) })
+    await act(async () => { fireEvent.click(screen.getByText('Angel')) })
     expect(copiedToasts()).toEqual([])
 
     // The fallback mark copies too, and its click still reaches document.
