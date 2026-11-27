@@ -15,5 +15,5 @@ export function OfficialBrandMark({ size }: SidebarBrandMarkOwnerProps) {
  * @returns the official name wordmark.
  */
 export function OfficialBrandName() {
-  return <span>Angel</span>
+  return <span>Angel Agency</span>
 }
