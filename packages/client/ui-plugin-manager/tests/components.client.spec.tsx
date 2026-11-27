@@ -817,18 +817,36 @@ describe('PluginManagerPage', () => {
     expect(document.querySelector('[data-plugin-count]')).toBeNull()
   })
 
-  it.each([false, true])('offers persistent terminals after Timeline with enabled=%s', (enabled) => {
+  it('offers all eight primary plugins while disabled without enabling them', () => {
+    const names = [
+      '@deepseek-ai/dsh-subagent-codex',
+      '@deepseek-ai/dsh-subagent-claude-code',
+      '@deepseek-ai/dsh-experimental-voice-input-bundle',
+      '@deepseek-ai/dsh-experimental-terminal-bundle',
+      '@deepseek-ai/dsh-experimental-session-search',
+      '@deepseek-ai/dsh-experimental-session-titles-bundle',
+      '@deepseek-ai/dsh-experimental-auto-review',
+      '@deepseek-ai/dsh-experimental-plugin-market-bundle',
+    ]
+    const { actions } = renderTab({ packages: names.map(name => pkg({ name, official: true, optional: true, enabled: false })) })
+    expect([...document.querySelectorAll('[data-plugin-package]')].map(card => card.getAttribute('data-plugin-package')))
+      .toEqual(names)
+    expect(actions.setEnabled).not.toHaveBeenCalled()
+    expect(screen.getAllByRole('switch').every(control => control.getAttribute('aria-checked') === 'false')).toBe(true)
+  })
+
+  it.each([false, true])('offers persistent terminals on the main page with enabled=%s', (enabled) => {
     const name = '@deepseek-ai/dsh-experimental-terminal-bundle'
     const b = renderTab({ packages: [
       pkg({ name, optional: true, installed: false, removable: false, enabled, rows: [row()] }),
       pkg({ name: '@deepseek-ai/dsh-timeline', optional: true, installed: false, removable: false, enabled: false }),
       pkg({ name: '@deepseek-ai/dsh-experimental-voice-input-bundle', official: true }),
     ] })
-    expect(document.querySelector(`[data-plugin-package="${name}"]`) !== null).toBe(enabled)
+    expect(document.querySelector(`[data-plugin-package="${name}"]`)).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
     expect(screen.getByRole('heading', { name: en.moreTitle, level: 1 })).toBeTruthy()
     expect(Array.from(document.querySelectorAll('[data-plugin-package]'), card => card.getAttribute('data-plugin-package'))).toEqual([
-      '@deepseek-ai/dsh-experimental-voice-input-bundle', '@deepseek-ai/dsh-timeline', name,
+      '@deepseek-ai/dsh-experimental-voice-input-bundle', name, '@deepseek-ai/dsh-timeline',
     ])
     const card = document.querySelector(`[data-plugin-package="${name}"]`) as HTMLElement
     expect(within(card).getByText(en.statusBeta)).toBeTruthy()
@@ -847,7 +865,7 @@ describe('PluginManagerPage', () => {
   })
 
   it('keeps a shipped bundle out of both lists until one of its declared rows runs', () => {
-    const hidden = '@deepseek-ai/dsh-experimental-liveshare'
+    const hidden = '@acme/shipped-exploration'
     const shown = '@deepseek-ai/dsh-experimental-voice-input-bundle'
     const offer = (rows: readonly PackageRow[]): PackageView => pkg({
       name: hidden, official: true, installed: false, optional: true, removable: false, enabled: false, listedByDefault: false, rows,
@@ -1384,7 +1402,7 @@ describe('PluginManagerPage', () => {
       expect(within(extensions).getByRole('heading', { name: en.extensionsTitle })).toBeTruthy()
       expect(within(extensions).getByRole('button', { name: en.moreAction }).textContent).toBe(en.moreAction)
       expect(within(extensions).getAllByRole('listitem').map(card => card.getAttribute('data-plugin-package')))
-        .toEqual(['@deepseek-ai/dsh-experimental-voice-input-bundle', '@acme/new-official'])
+        .toEqual(['@deepseek-ai/dsh-subagent-codex', '@deepseek-ai/dsh-subagent-claude-code', team, '@acme/new-official'])
       expect(document.querySelector('[data-plugin-count]')).toBeNull()
       expect(within(basic).getByText('Limits every command.')).toBeTruthy()
       expect(within(basic).queryByRole('switch', { name: en.enableToggle.replace('{name}', 'Shell') })).toBeNull()
@@ -1398,7 +1416,7 @@ describe('PluginManagerPage', () => {
         .toEqual(['more'])
       const more = document.querySelector('[data-plugin-group="more"]') as HTMLElement
       expect(within(more).getAllByRole('listitem').map(card => card.getAttribute('data-plugin-package')))
-        .toEqual([team, '@acme/new-official', '@deepseek-ai/dsh-experimental-badge-skill-bundle', '@deepseek-ai/dsh-subagent-codex', '@deepseek-ai/dsh-subagent-claude-code'])
+        .toEqual(['@deepseek-ai/dsh-subagent-codex', '@deepseek-ai/dsh-subagent-claude-code', team, '@acme/new-official', '@deepseek-ai/dsh-experimental-badge-skill-bundle'])
       expect(document.querySelector('[data-plugin-package="dsh-better-sidebar"]')).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', team) }))
       fireEvent.click(screen.getByRole('button', { name: en.backToPackage.replace('{name}', en.moreTitle) }))
@@ -1423,7 +1441,7 @@ describe('PluginManagerPage', () => {
         pkg({ name: forge, official: true, enabled }),
         pkg({ name: worktree, official: true, enabled }),
       ] })
-      expect(document.querySelectorAll(`[data-plugin-package="${forge}"]`)).toHaveLength(1)
+      expect(document.querySelectorAll(`[data-plugin-package="${forge}"]`)).toHaveLength(enabled ? 1 : 0)
       expect(document.querySelector(`[data-plugin-package="${worktree}"]`)).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
       expect(document.querySelectorAll(`[data-plugin-package="${forge}"]`)).toHaveLength(1)
@@ -1517,7 +1535,7 @@ describe('PluginManagerPage', () => {
     })
 
     it.each([
-      '@deepseek-ai/dsh-experimental-session-titles-bundle',
+      '@deepseek-ai/dsh-experimental-cot-translation-bundle',
     ])('returns %s details to the secondary page and retains it across React remounts', (name) => {
       const b = renderTab({ packages: [pkg({ name, official: true, enabled: false })] })
       fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
@@ -1562,7 +1580,7 @@ describe('PluginManagerPage', () => {
     })
 
     it('returns a held-back bundle opened outside the lists to the list that shows it', () => {
-      const name = '@deepseek-ai/dsh-experimental-session-titles-bundle'
+      const name = '@deepseek-ai/dsh-experimental-cot-translation-bundle'
       const b = renderTab({ packages: [pkg({ name, official: true, enabled: false })] })
       act(() => { b.navigation.actions.setView({ kind: 'package', name }) })
       expect(document.querySelector(`[data-plugin-detail="${name}"]`)).toBeTruthy()
@@ -2589,7 +2607,7 @@ describe('PluginManagerPage', () => {
 
   it('highlights only the visible list and does not extend the mark when navigating or refreshing', () => {
     vi.useFakeTimers()
-    const name = '@deepseek-ai/dsh-experimental-session-titles-bundle'
+    const name = '@deepseek-ai/dsh-experimental-cot-translation-bundle'
     const scrollIntoView = vi.fn()
     const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
     Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scrollIntoView, configurable: true })
@@ -2861,14 +2879,13 @@ describe('on-demand Official bundles', () => {
     installTarget: { spec: `${name}@2.0.0`, version: '2.0.0' },
   })
 
-  it('keeps one card on the secondary page before installation, after installation, and after removal', () => {
+  it('keeps one card on the main page before installation, after installation, and after removal', () => {
     const entry = catalog()
     const { actions, set } = renderTab({ packages: [entry] })
-    expect(document.querySelector(`[data-plugin-package="${name}"]`)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
+    expect(document.querySelector(`[data-plugin-package="${name}"]`)).not.toBeNull()
     const assertOfficial = () => {
       expect(document.querySelectorAll(`[data-plugin-package="${name}"]`)).toHaveLength(1)
-      expect(document.querySelector('[data-plugin-group="more"]')?.contains(document.querySelector(`[data-plugin-package="${name}"]`))).toBe(true)
+      expect(document.querySelector('[data-plugin-group="extensions"]')?.contains(document.querySelector(`[data-plugin-package="${name}"]`))).toBe(true)
       expect(document.querySelector('[data-plugin-group="bundles"]')).toBeNull()
     }
     assertOfficial()

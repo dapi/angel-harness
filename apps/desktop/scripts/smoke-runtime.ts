@@ -7,22 +7,17 @@ import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
+import { OPTIONAL_BUNDLES, ON_DEMAND_BUNDLES } from '../../../packages/util/official-bundles/src/bundles.ts'
 import { readPrimaryRuntime, workspaceDependencyPaths } from '../../../packages/skill/tool-workspace-dependencies/src/index.ts'
 import { DesktopHostProcess } from '../src/host-process.ts'
 import { createPluginProfile } from '../src/project-manager.ts'
 import type { DesktopRuntimeDescriptor } from '../src/runtime-tree.ts'
 
 const OFFICE_SKILLS = ['office']
-// Main-page optional cards, plus the two catalog providers whose npm lookup failed.
-const PLUGIN_SMOKE_BUNDLES = [
-  '@deepseek-ai/dsh-experimental-voice-input-bundle',
-  '@deepseek-ai/dsh-experimental-plugin-market-bundle',
-  '@deepseek-ai/dsh-experimental-auto-review',
-  '@deepseek-ai/dsh-experimental-liveshare',
-  '@deepseek-ai/dsh-experimental-forge-bundle',
-  '@deepseek-ai/dsh-subagent-codex',
-  '@deepseek-ai/dsh-subagent-claude-code',
-]
+// Computer Use needs a separately verified macOS helper and permissions; do not
+// request system access as a packaging side effect. Exercise every other bundle.
+const PLUGIN_SMOKE_BUNDLES = [...OPTIONAL_BUNDLES, ...ON_DEMAND_BUNDLES]
+  .filter(name => name !== '@deepseek-ai/dsh-cua-bundle' && name !== '@deepseek-ai/dsh-cua-mcp')
 
 /**
  * Require the bundled `office` skill to be listed and loaded with a nonempty body.

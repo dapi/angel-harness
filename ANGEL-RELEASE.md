@@ -34,6 +34,16 @@ Private derivative of DeepSeek Harness. Upstream history and MIT license are ret
 - SHA256: `89a3ae7901aa0311c8c0aa984e05eacad008636ab437a7f8b1cf36812eb45d01`.
 - Build evidence: `/tmp/aa-build-v11.log`; disposable-profile checks perform no authenticated Codex/Claude requests, recording, sharing, or GitHub writes. CDN/site still require publication of this artifact.
 
+## Full optional plugin verification and primary list — v12
+
+- Every one of the 17 non-CUA optional/catalog bundles passed enable, inventory-without-error and disable in the existing packaged runtime, then again in both prepared and packaged v12 runtimes. This includes Timeline, session search, Ralph, terminal, badge skills, session titles, voice input, reasoning translation, auto review, Inspector, LiveShare, plugin market, worktree, Forge, DeepSeek import, Claude Code and Codex.
+- Computer Use bundles remain excluded from automated activation: their macOS helper and operating-system permissions need a separate check. No authenticated feature execution or paid model requests are implied by these activation results.
+- Primary list: Codex, Claude Code, voice input, terminal, session search, session titles, auto review, plugin market. Forge and LiveShare join the additional list. Explicit enablement still pins an additional plugin to the primary list, preserving the existing UI contract.
+- Removed session search's package-level default-list exclusion so the primary card actually appears. No profile is auto-enabled or migrated.
+- UI tests: 176 passed; manager/package-set tests: 199 passed; desktop TypeScript passed. Evidence: `/tmp/aa-main-plugins-tests.log`, `/tmp/aa-v12-tests.log`, `/tmp/aa-build-v12.log`.
+- v12 DMG and installed app codesign verified; installed copy replaced after cooperative quit. SHA256: `e9c6e86e2f59996fdc4143f33d103721e43180c4d03e2347bd6a0b75df3d88a9`.
+- Existing telemetry warning remains as documented above. This artifact has not yet replaced the public CDN release.
+
 ## Earlier pending gates — historical, not current build status
 
 - DMG packaging is running; primary runtime validation and Office document round trips passed. Current log: `/tmp/aa-build-v5.log`. Earlier failures were network timeouts and unsynchronized workspace versions, now reconciled using the canonical release bump.
