@@ -42,7 +42,10 @@ Private derivative of DeepSeek Harness. Upstream history and MIT license are ret
 - Removed session search's package-level default-list exclusion so the primary card actually appears. No profile is auto-enabled or migrated.
 - UI tests: 176 passed; manager/package-set tests: 199 passed; desktop TypeScript passed. Evidence: `/tmp/aa-main-plugins-tests.log`, `/tmp/aa-v12-tests.log`, `/tmp/aa-build-v12.log`.
 - v12 DMG and installed app codesign verified; installed copy replaced after cooperative quit. SHA256: `e9c6e86e2f59996fdc4143f33d103721e43180c4d03e2347bd6a0b75df3d88a9`.
-- Existing telemetry warning remains as documented above. This artifact has not yet replaced the public CDN release.
+- Existing telemetry warning remains as documented above.
+- Published v12: https://cdn.pismenny.ru/pismenny/assets/angel-agency-0.1.0-mac-arm64-e9c6e86e2f59996f.dmg . Full anonymous download SHA256 matched, HEAD 200 and byte range 206 passed (423,898,412 bytes).
+- Public product page: https://angelagency.ru/app/ ; legacy download page https://angelagency.ru/releases/ updated. Public landing links to the product page. Desktop/mobile browser checks passed without overflow or console errors.
+- Site image/source `e36509c8a3df7d1c9f4b7af1aad95846dc22dd63` deployed and Ready in goga-office/angelagency; infra desired state committed/pushed as `b3cee313`. App Helm sync succeeded, but its post-sync shared stage ingress projection hit an existing `pending-upgrade` operation twice. No shared release locks were altered; this residual infrastructure issue does not block the verified public URLs.
 
 ## Earlier pending gates — historical, not current build status
 
