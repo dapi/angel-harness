@@ -399,6 +399,34 @@ describe('hand-declared providers', () => {
     expect(server.requests).toHaveLength(0)
   })
 
+  it('serves an explicitly keyless custom OpenAI endpoint', async () => {
+    const server = await mockServer([{ events: textEvents }])
+    const ctx = await harness({
+      providers: {
+        'local-llm': {
+          api: 'openai-completions',
+          apiKeyOptional: true,
+          baseURL: `${server.url}/v1`,
+          models: [{ id: 'qwen3', contextWindow: 32_768, maxTokens: 2048 }],
+        },
+      },
+    })
+    const result = await assemble(ctx, { provider: 'local-llm', model: 'qwen3', messages: [] })
+    expect(result.finish).toEqual({ kind: 'stop' })
+    expect(server.requests).toHaveLength(1)
+    expect(server.headers[0]?.authorization).toBe('Bearer unused')
+  })
+
+  it.each([
+    { provider: 'openai', api: 'openai-completions' },
+    { provider: 'local', api: 'anthropic-messages' },
+    { provider: 'local', api: 'openai-completions', apiKeyEnv: 'REQUIRED_KEY' },
+  ])('refuses apiKeyOptional on incompatible route $provider/$api', ({ provider, ...profile }) => {
+    expect(() => resolveProfiles({
+      [provider]: { ...profile, baseURL: 'http://localhost/v1', apiKeyOptional: true, models: [{ id: 'fixture' }] },
+    })).toThrow('apiKeyOptional requires a custom OpenAI-compatible route without apiKeyEnv')
+  })
+
   it('authenticates an unauthenticated route through a configured header', async () => {
     const server = await mockServer([{ events: textEvents }])
     const ctx = await harness({

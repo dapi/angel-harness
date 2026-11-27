@@ -72,14 +72,18 @@ export function supportedProtocols(): readonly string[] {
  * it as configured hands the decision to the protocol, which is where the
  * requirement actually lives — pi-ai's OpenAI-compatible implementation, for
  * one, still insists on a key or an `Authorization` header of its own.
+ * Explicitly keyless custom OpenAI routes receive a non-secret SDK placeholder.
  * @param name - display name used as the resolution's status label.
+ * @param apiKeyOptional - whether the route explicitly accepts a non-secret placeholder.
  * @returns the api-key auth for a harness-authenticated route.
  */
-function harnessApiKeyAuth(name: string): ApiKeyAuth {
+function harnessApiKeyAuth(name: string, apiKeyOptional = false): ApiKeyAuth {
   return {
     name,
     resolve: ({ credential }) => Promise.resolve({
-      auth: credential?.key === undefined ? {} : { apiKey: credential.key },
+      auth: credential?.key === undefined
+        ? (apiKeyOptional ? { apiKey: 'unused' } : {})
+        : { apiKey: credential.key },
       source: name,
     }),
   }
@@ -105,6 +109,8 @@ export interface ProviderSpec {
    * request, never at construction.
    */
   namesCredential: boolean
+  /** Permit a non-secret SDK placeholder for an explicitly keyless custom OpenAI endpoint. */
+  apiKeyOptional?: boolean
 }
 
 /**
@@ -130,7 +136,7 @@ export interface ProviderSpec {
  * @returns the auth to construct this route's provider with.
  */
 function routeAuth(spec: ProviderSpec, catalog: Provider | undefined): Provider['auth'] {
-  if (catalog === undefined) return { apiKey: harnessApiKeyAuth(spec.displayName) }
+  if (catalog === undefined) return { apiKey: harnessApiKeyAuth(spec.displayName, spec.apiKeyOptional) }
   if (catalog.auth.apiKey !== undefined || !spec.namesCredential) return catalog.auth
   return { ...catalog.auth, apiKey: harnessApiKeyAuth(spec.displayName) }
 }
@@ -167,6 +173,12 @@ function reuseCatalogProvider(base: Provider, spec: ProviderSpec): Provider {
  */
 export function buildProvider(spec: ProviderSpec): Provider {
   const catalog = catalogProvider(spec.provider)
+  if (spec.apiKeyOptional && (catalog !== undefined || spec.namesCredential
+    || (spec.api !== 'openai-completions' && spec.api !== 'openai-responses'))) {
+    throw new PiAiCatalogError(
+      `llm-pi-ai: provider "${spec.provider}" apiKeyOptional requires a custom OpenAI-compatible route without apiKeyEnv`,
+    )
+  }
   // A catalog route keeping its catalog protocol reuses the catalog provider;
   // an explicit protocol means the deployment is repointing the route at a
   // different wire format, which only the protocol table can serve.

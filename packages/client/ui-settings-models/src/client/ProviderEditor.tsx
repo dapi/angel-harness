@@ -37,7 +37,8 @@ import { validateReasoningEfforts } from './ModelReasoningEfforts.tsx'
 import type { ReasoningEffortsFailure } from './ModelReasoningEfforts.tsx'
 import { deriveKeyRef, protocolChoices, reasoningLevelChoices } from './store.ts'
 import { protocolLabel } from './protocol-label.ts'
-import { protocolNeedsKey, protocolReasoningLevels } from './protocol-rules.ts'
+import { AuthenticationMode } from './AuthenticationMode.tsx'
+import { protocolSupportsKeyless, protocolNeedsKey, protocolReasoningLevels } from './protocol-rules.ts'
 import type { ModelsOperations } from './operations.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 import type { en } from './locales.ts'
@@ -260,6 +261,11 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   // What the form currently shows, which is what an interrogation must ask and
   // what decides the protocol's own constraints: an edited-but-unsaved protocol.
   const probeApi = stringAt(draft, 'api') ?? stringAt(fallback, 'api')
+  const supportsKeyless = layout === 'pi-ai' && props.declared === true
+    && props.credentialOnly !== true && protocolSupportsKeyless(probeApi)
+  const keyless = supportsKeyless
+    && (draft['apiKeyOptional'] ?? schema.getPath(fallback, ['apiKeyOptional'])) === true
+  const inheritedKeyRef = stringAt(schema.getPath(namespace.base, settingsPath), 'apiKeyEnv')
   const reasoning = protocolReasoningLevels(probeApi, schemaReasoningLevels)
   const editsReasoning = reasoning.levels.length > 0
   const validateModels = (value: unknown): DeepSeekModelsValidationFailure | ReasoningEffortsFailure | undefined =>
@@ -279,12 +285,12 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   const retryFailure = retryNode === undefined || retryDefaults === undefined || props.credentialOnly === true
     ? undefined
     : retryPolicyFailure(schema, retryNode, schema.getPath(draft, ['retryPolicy']), retryDefaults, t)
-  const keyFailure = apiKeyFailure(keyText)
+  const keyFailure = keyless ? undefined : apiKeyFailure(keyText)
   // What a probe or a write must carry: the typed key with paste whitespace
   // removed. A blank field yields an empty string, which both call sites read
   // as "no key supplied" rather than as a key — that is how a card whose
   // provider already has a stored key is edited without re-entering it.
-  const keyValue = keyText.trim()
+  const keyValue = keyless ? '' : keyText.trim()
   // A route whose protocol cannot authenticate without a key needs a key reference or a typed key.
   const protocolNeedsKeyHere = layout === 'pi-ai' && protocolNeedsKey(probeApi)
     && stringAt(draft, 'apiKeyEnv') === undefined && stringAt(fallback, 'apiKeyEnv') === undefined
@@ -315,7 +321,11 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     const ns = namespace.ns
     // Removing a catalog route's conventional reference restores native auth.
     // Other aliases and custom routes keep their named environment fallback.
-    const profileDraft = clearsDerivedRef ? schema.deletePath(draft, ['apiKeyEnv']) : draft
+    let profileDraft = clearsDerivedRef || keyless ? schema.deletePath(draft, ['apiKeyEnv']) : draft
+    // A protocol change must not retain an incompatible keyless override.
+    if (!supportsKeyless && profileDraft['apiKeyOptional'] === true) {
+      profileDraft = schema.setPath(profileDraft, ['apiKeyOptional'], false)
+    }
     // A pi-ai profile names the conventional reference only when this page is
     // about to store a key. Otherwise the provider keeps its native auth path.
     const next = layout === 'pi-ai' && stringAt(profileDraft, 'apiKeyEnv') === undefined
@@ -347,7 +357,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
       : materializesNativeProfile
         ? [{ op: 'set', path: [...settingsPath], value: {} }]
         : pathOps(settingsPath, committedOriginal, next)
-    if (keyRemoval !== undefined && keyRemoval.removed !== true) {
+    if (!keyless && keyRemoval !== undefined && keyRemoval.removed !== true) {
       const removed = await operations.removeCredential(keyRemoval.ref)
       if (removed !== undefined) return removed
       // A later settings failure cannot restore a secret that was deleted.
@@ -479,7 +489,15 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     }
     return (
       <>
-        {keylessNativeAuth
+        {supportsKeyless ? <AuthenticationMode optional={keyless} disabled={disabled}
+          keylessDisabled={inheritedKeyRef !== undefined} t={t}
+          onChange={(optional) => {
+            setDraft(current => schema.setPath(current, ['apiKeyOptional'], optional))
+            setKeyDraft(undefined)
+            setFailure(undefined)
+          }}
+        /> : null}
+        {keylessNativeAuth || keyless
           ? null
           : <div className={styles['field']}>
             <span className={styles['fieldLabel']}>

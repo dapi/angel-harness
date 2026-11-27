@@ -4,6 +4,11 @@
  * the first request would fail.
  */
 
+/** Whether a custom route supports the explicit keyless SDK mode. */
+export function protocolSupportsKeyless(protocol: string | undefined): boolean {
+  return protocol === 'openai-completions' || protocol === 'openai-responses'
+}
+
 /** pi-ai's Gemini protocol identifier. */
 const GEMINI = 'google-generative-ai'
 

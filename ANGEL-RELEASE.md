@@ -1,4 +1,4 @@
-# Angel 0.1.0 — release work in progress
+# Angel 0.1.1 — local macOS release
 
 Private derivative of DeepSeek Harness. Upstream history and MIT license are retained; `upstream` points to the original repository.
 
@@ -46,6 +46,17 @@ Private derivative of DeepSeek Harness. Upstream history and MIT license are ret
 - Published v12: https://cdn.pismenny.ru/pismenny/assets/angel-agency-0.1.0-mac-arm64-e9c6e86e2f59996f.dmg . Full anonymous download SHA256 matched, HEAD 200 and byte range 206 passed (423,898,412 bytes).
 - Public product page: https://angelagency.ru/app/ ; legacy download page https://angelagency.ru/releases/ updated. Public landing links to the product page. Desktop/mobile browser checks passed without overflow or console errors.
 - Site image/source `e36509c8a3df7d1c9f4b7af1aad95846dc22dd63` deployed and Ready in goga-office/angelagency; infra desired state committed/pushed as `b3cee313`. App Helm sync succeeded, but its post-sync shared stage ingress projection hit an existing `pending-upgrade` operation twice. No shared release locks were altered; this residual infrastructure issue does not block the verified public URLs.
+
+## Authentication UI — 0.1.1, 2026-11-27
+
+- Custom OpenAI completions/responses routes offer an explicit API key / no API key required selector during creation and editing. Keyless mode sets `apiKeyOptional: true`; the SDK sends the non-secret `Bearer unused` placeholder. Catalog providers and non-OpenAI protocols cannot opt in.
+- Switching modes preserves stored credentials. An inherited named credential prevents selecting keyless mode; switching to an incompatible protocol disables the optional-key flag.
+- Focused UI and provider tests: 254 passed. Artifact build and both aggregate type checks passed. Packaging runtime, native modules, offline plugin installation/removal, optional plugin activation and Office checks passed. Application ad-hoc signature and DMG checksum verified.
+- Full GUI test run had 50 failures in untouched modules; the broad web E2E run failed and timed out. No successful rendered-UI or authenticated generation E2E is claimed. Existing telemetry warnings remain.
+- Installed `/Applications/Angel Agency.app`, version 0.1.1; `~/.angel` retained. Previous app retained locally for rollback. Cooperative quit and SIGTERM did not stop the old process; it was force-stopped before replacement. New app launched in the background.
+- DMG: `apps/desktop/.desktop-build/targets/mac-arm64/unsigned-artifacts/angel-0.1.1-mac-arm64-unsigned.dmg`.
+- SHA256: `10d46c9f345f40c1f67950b3e1b3a655e35558c755041d489f945633740ee0b0`.
+- This is a local unsigned/notarization-free release; the public download remains 0.1.0. Native Codex login, shipped aa defaults and openai-proxy changes are not part of this release. Independent two-axis review has not been completed.
 
 ## Earlier pending gates — historical, not current build status
 

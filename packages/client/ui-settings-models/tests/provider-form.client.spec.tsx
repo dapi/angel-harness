@@ -30,6 +30,7 @@ const PiAiConfig = Schema.object({
   providers: Schema.dict(Schema.object({
     apiKey: Schema.string().role('secret'),
     apiKeyEnv: Schema.string().role('credential-ref'),
+    apiKeyOptional: Schema.boolean(),
     displayName: Schema.string(),
     api: Schema.union(PROTOCOLS),
     baseURL: Schema.string(),
@@ -1053,7 +1054,7 @@ describe('hand-declared providers', () => {
 
     mountCard()
     fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
-    expect(fields()).toEqual([en.customRoute, en.customDisplayName, en.baseUrl, en.customApi, en.keyInput])
+    expect(fields()).toEqual([en.customRoute, en.customDisplayName, en.baseUrl, en.customApi, en.authenticationMode, en.keyInput])
     cleanup()
 
     // A shipped route's models each carry their own protocol, so its editor
@@ -1071,12 +1072,58 @@ describe('hand-declared providers', () => {
       declaredRoutes: ['acme-gateway'],
     })
     openEditor('acme-gateway')
-    expect(fields()).toEqual([en.keyInput, en.customDisplayName, en.baseUrl, en.customApi])
+    expect(fields()).toEqual([en.authenticationMode, en.keyInput, en.customDisplayName, en.baseUrl, en.customApi])
+  })
+
+  it('switches a custom route to keyless without deleting its saved credential', async () => {
+    const { mutate, set } = await mountSection({
+      providers: { gateway: { api: 'openai-completions', apiKeyEnv: 'GATEWAY_API_KEY', baseURL: 'https://gateway.test/v1' } },
+      declaredRoutes: ['gateway'],
+    })
+    openEditor('gateway')
+    fireEvent.change(screen.getByLabelText(en.authenticationMode), { target: { value: 'none' } })
+    expect(screen.queryByLabelText(en.keyInput)).toBeNull()
+    fireEvent.click(screen.getByText(en.apply))
+    await waitFor(() => { expect(mutate).toHaveBeenCalled() })
+    expect(firstMutate(mutate).ops).toEqual(expect.arrayContaining([
+      { op: 'set', path: ['providers', 'gateway', 'apiKeyOptional'], value: true },
+      { op: 'unset', path: ['providers', 'gateway', 'apiKeyEnv'] },
+    ]))
+    expect(set).not.toHaveBeenCalled()
+  })
+
+  it('switches a keyless route back to API key authentication', async () => {
+    const { mutate, set } = await mountSection({
+      providers: { gateway: { api: 'openai-responses', apiKeyOptional: true, baseURL: 'https://gateway.test/v1' } },
+      declaredRoutes: ['gateway'],
+    })
+    openEditor('gateway')
+    expect(screen.queryByLabelText(en.keyInput)).toBeNull()
+    fireEvent.change(screen.getByLabelText(en.authenticationMode), { target: { value: 'key' } })
+    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'test-key' } })
+    fireEvent.click(screen.getByText(en.apply))
+    await waitFor(() => { expect(set).toHaveBeenCalledOnce() })
+    expect(firstMutate(mutate).ops).toEqual(expect.arrayContaining([
+      { op: 'set', path: ['providers', 'gateway', 'apiKeyOptional'], value: false },
+      { op: 'set', path: ['providers', 'gateway', 'apiKeyEnv'], value: 'GATEWAY_API_KEY' },
+    ]))
+  })
+
+  it('blocks keyless selection when a key reference is inherited', async () => {
+    await mountSection({
+      providers: { gateway: { api: 'openai-completions', apiKeyEnv: 'SHARED_KEY' } },
+      baseProviders: { gateway: { api: 'openai-completions', apiKeyEnv: 'SHARED_KEY' } },
+      userProviders: { gateway: {} },
+      declaredRoutes: ['gateway'],
+    })
+    openEditor('gateway')
+    const mode = screen.getByLabelText<HTMLSelectElement>(en.authenticationMode)
+    expect(mode.querySelector<HTMLOptionElement>('option[value="none"]')?.disabled).toBe(true)
   })
 
   it('requires a key before a keyless declared route switches to the Gemini protocol', async () => {
     const { mutate, set } = await mountSection({
-      providers: { 'acme-gateway': { api: 'openai-completions', baseURL: 'https://acme.test/v1beta' } },
+      providers: { 'acme-gateway': { api: 'openai-completions', apiKeyOptional: true, baseURL: 'https://acme.test/v1beta' } },
       declaredRoutes: ['acme-gateway'],
     })
     openEditor('acme-gateway')
@@ -1772,6 +1819,31 @@ describe('hand-declared providers', () => {
     expect(buttonNamed(en.fetchModels).title).toBe(en.keyBlankNew)
     expect(buttonNamed(en.create).disabled).toBe(true)
     expect(mutate).not.toHaveBeenCalled()
+  })
+
+  it('creates an explicitly keyless OpenAI route without storing a typed key', async () => {
+    const { mutate, set, onClose } = mountCard()
+    fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'keyless-gateway' } })
+    fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://gateway.example/v1' } })
+    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'do-not-store' } })
+    fireEvent.change(screen.getByLabelText(en.authenticationMode), { target: { value: 'none' } })
+    expect(screen.queryByLabelText(en.keyInput)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
+    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'model' } })
+    fireEvent.click(screen.getByText(en.create))
+    await waitFor(() => { expect(onClose).toHaveBeenCalledWith(true) })
+    expect(firstMutate(mutate).ops[0]?.value).toMatchObject({ apiKeyOptional: true })
+    expect(firstMutate(mutate).ops[0]?.value).not.toHaveProperty('apiKeyEnv')
+    expect(set).not.toHaveBeenCalled()
+  })
+
+  it('does not offer keyless mode for incompatible protocols', () => {
+    mountCard()
+    fireEvent.change(screen.getByLabelText(en.authenticationMode), { target: { value: 'none' } })
+    fireEvent.change(screen.getByLabelText(en.customApi), { target: { value: 'google-generative-ai' } })
+    expect(screen.queryByLabelText(en.authenticationMode)).toBeNull()
+    expect(screen.getByLabelText(en.keyInput)).toBeTruthy()
+    expect(screen.getByText(en.keyRequired)).toBeTruthy()
   })
 
   it('creates without a key when the route authenticates some other way', async () => {
