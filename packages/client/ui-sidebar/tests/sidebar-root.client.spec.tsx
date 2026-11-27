@@ -145,6 +145,18 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
 }
 
 describe('SidebarRoot shell', () => {
+  it('exposes plugin browsing and creation directly in the footer menu', () => {
+    const shell = mountShell({ panels: [
+      { id: 'plugins' as SidebarPanelMetadata['id'], order: 0, label: 'Plugins' },
+      { id: 'schedules' as SidebarPanelMetadata['id'], order: 1, label: 'Automation tasks' },
+    ] })
+    expect(shell.settingsOwner().navigationEntries).toEqual([
+      { id: 'plugins', label: 'Browse plugins' },
+      { id: 'create-plugin', label: 'Create your plugin' },
+      { id: 'schedules', label: 'Automation tasks' },
+    ])
+  })
+
   it('puts navigation and workspaces in one viewport without scrolling primary controls or the footer', () => {
     const shell = mountShell({ panels: [{ id: 'notes' as SidebarPanelMetadata['id'], order: 1, label: 'Notes' }] })
     const viewport = document.querySelector('[data-sidebar-scrollport]')!

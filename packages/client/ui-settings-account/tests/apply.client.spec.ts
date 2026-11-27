@@ -121,40 +121,26 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   expect(listener).toHaveBeenCalledTimes(2)
   actions.contactUs()
   const signedOut = new URL(String(open.mock.calls.at(-1)![0]))
-  expect(signedOut.searchParams.has('prefill_uid')).toBe(false)
-  expect(signedOut.searchParams.get('hide_uid')).toBe('1')
+  expect(signedOut.href).toBe('mailto:danil@pismenny.ru')
   c.mock.remote.account.getProfile.mockResolvedValue(ok(profile))
   c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().details?.profile).toEqual(profile) })
   const entry = c.ctx.slots.entries('settings.section').find(entry => entry.options.id === 'account')!
   expect(entry.inject!()).toBe(actions)
-  expect(resolveSlotLabel(entry.options.label)).toBe('Account')
+  expect(resolveSlotLabel(entry.options.label)).toBe('Аккаунт')
   actions.contactUs()
   const support = new URL(String(open.mock.calls.at(-1)![0]))
-  expect(support.searchParams.get('prefill_uid')).toBe('account-user')
-  expect(support.searchParams.get('hide_uid')).toBe('1')
-  expect(support.searchParams.get('hide_harness_version')).toBe('1')
-  expect(support.searchParams.get('prefill_harness_version')).toBe('0.0.0-test')
-  expect(support.searchParams.get('hide_device_info')).toBe('1')
-  expect(support.searchParams.get('prefill_device_info')).toBe(`${navigator.userAgent}; screen_resolution=3024x1964`)
-  expect(support.searchParams.has('prefill_device_model')).toBe(false)
-  expect(support.searchParams.has('hide_device_model')).toBe(false)
-  for (const field of ['os_version', 'device_brand', 'app_locale', 'screen_resolution']) {
-    expect(support.searchParams.has(`prefill_${field}`)).toBe(false)
-    expect(support.searchParams.has(`hide_${field}`)).toBe(false)
-  }
-  expect(support.searchParams.has('prefill_app_version')).toBe(false)
+  expect(support.href).toBe('mailto:danil@pismenny.ru')
   c.mock.streams.push('account/watch', { type: 'snapshot', state: view })
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().view).toEqual(view) })
   actions.contactUs()
   const signedOutAgain = new URL(String(open.mock.calls.at(-1)![0]))
-  expect(signedOutAgain.searchParams.has('prefill_uid')).toBe(false)
-  expect(signedOutAgain.searchParams.get('hide_uid')).toBe('1')
+  expect(signedOutAgain.href).toBe('mailto:danil@pismenny.ru')
   await c.unload(SELF)
   expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(0)
 }, 60_000)
 
-it('prefills the native device description from the Desktop bridge on every click', async ({ start }) => {
+it('opens email without collecting native device information on every click', async ({ start }) => {
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   const deviceInfo = vi.fn(async () => 'platform=darwin; os=15.0; app_arch=arm64; cpu=Apple M3; memory_gib=16.0')
   vi.stubGlobal('dshDesktop', { deviceInfo })
@@ -163,20 +149,17 @@ it('prefills the native device description from the Desktop bridge on every clic
   actions.contactUs()
   await vi.waitFor(() => { expect(open).toHaveBeenCalledOnce() })
   const first = new URL(String(open.mock.calls.at(-1)![0]))
-  expect(first.searchParams.get('prefill_device_info'))
-    .toBe('platform=darwin; os=15.0; app_arch=arm64; cpu=Apple M3; memory_gib=16.0; screen_resolution=3024x1964')
-  expect(first.searchParams.get('hide_device_info')).toBe('1')
+  expect(first.href).toBe('mailto:danil@pismenny.ru')
   deviceInfo.mockResolvedValue('platform=win32; os=10.0; app_arch=x64; memory_gib=32.0')
   vi.stubGlobal('screen', { width: 1920, height: 1080 })
   vi.stubGlobal('devicePixelRatio', 1)
   actions.contactUs()
   await vi.waitFor(() => { expect(open).toHaveBeenCalledTimes(2) })
-  expect(new URL(String(open.mock.calls.at(-1)![0])).searchParams.get('prefill_device_info'))
-    .toBe('platform=win32; os=10.0; app_arch=x64; memory_gib=32.0; screen_resolution=1920x1080')
-  expect(deviceInfo).toHaveBeenCalledTimes(2)
+  expect(String(open.mock.calls.at(-1)![0])).toBe('mailto:danil@pismenny.ru')
+  expect(deviceInfo).not.toHaveBeenCalled()
 }, 60_000)
 
-it('opens the questionnaire with screen resolution when the native read fails', async ({ start }) => {
+it('does not depend on a failing native device reader', async ({ start }) => {
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   const deviceInfo = vi.fn(async (): Promise<string> => { throw new Error('platform ipc unavailable') })
   vi.stubGlobal('dshDesktop', { deviceInfo })
@@ -184,13 +167,11 @@ it('opens the questionnaire with screen resolution when the native read fails', 
   operations(c).contactUs()
   await vi.waitFor(() => { expect(open).toHaveBeenCalledOnce() })
   const url = new URL(String(open.mock.calls.at(-1)![0]))
-  expect(url.searchParams.get('prefill_device_info')).toBe('screen_resolution=3024x1964')
-  expect(url.searchParams.get('hide_device_info')).toBe('1')
-  expect(url.searchParams.has('prefill_app_locale')).toBe(false)
-  expect(deviceInfo).toHaveBeenCalledOnce()
+  expect(url.href).toBe('mailto:danil@pismenny.ru')
+  expect(deviceInfo).not.toHaveBeenCalled()
 }, 60_000)
 
-it('reports the account sampled by the click when a native read outlasts a sign-out', async ({ start }) => {
+it('does not disclose the account when signing out after opening feedback', async ({ start }) => {
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   const device = Promise.withResolvers<string>()
   vi.stubGlobal('dshDesktop', { deviceInfo: vi.fn(() => device.promise) })
@@ -204,7 +185,7 @@ it('reports the account sampled by the click when a native read outlasts a sign-
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().view).toEqual(view) })
   device.resolve('platform=darwin; os=15.0; app_arch=arm64; memory_gib=16.0')
   await vi.waitFor(() => { expect(open).toHaveBeenCalledOnce() })
-  expect(new URL(String(open.mock.calls.at(-1)![0])).searchParams.get('prefill_uid')).toBe('account-user')
+  expect(String(open.mock.calls.at(-1)![0])).toBe('mailto:danil@pismenny.ru')
 }, 60_000)
 
 it('publishes one avatar load and retries it through the shared Settings refresh action', async ({ start }) => {
@@ -324,7 +305,7 @@ for (const desktop of [false, true]) it(`uses the browser or Desktop login carri
   const actions = operations(c)
   mock.remote.account.startSignIn.mockResolvedValue(ok(view))
   await actions.start()
-  expect(mock.remote.account.startSignIn).toHaveBeenCalledWith(expect.objectContaining({ locale: 'en', version: '0.0.0-test' }),
+  expect(mock.remote.account.startSignIn).toHaveBeenCalledWith(expect.objectContaining({ locale: 'ru', version: '0.0.0-test' }),
     window.location.origin, desktop ? 'desktop' : 'web')
   // Only a plain browser preopens the authorization tab during the click.
   expect(open).toHaveBeenCalledTimes(desktop ? 0 : 1)
@@ -388,7 +369,7 @@ it('uses the Desktop stream origin and exposes the native platform bridge', asyn
   expect(owner).toHaveBeenCalledExactlyOnceWith('returned')
   mock.remote.account.startSignIn.mockResolvedValue(ok(view))
   await actions.start()
-  expect(mock.remote.account.startSignIn).toHaveBeenCalledWith(expect.objectContaining({ locale: 'en' }), 'http://localhost:9876', 'desktop')
+  expect(mock.remote.account.startSignIn).toHaveBeenCalledWith(expect.objectContaining({ locale: 'ru' }), 'http://localhost:9876', 'desktop')
 }, 60_000)
 
 
@@ -556,13 +537,13 @@ it('samples the build version, language, and UTC offset for every account call',
   c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
   await vi.waitFor(() => { expect(c.mock.remote.account.getNotifications).toHaveBeenCalledTimes(1) })
   expect(c.mock.remote.account.getNotifications).toHaveBeenLastCalledWith({
-    version: '0.0.0-test', locale: 'en', timezoneOffsetSeconds: -28_800,
+    version: '0.0.0-test', locale: 'ru', timezoneOffsetSeconds: -28_800,
   })
   // The next call reads the zone again instead of reusing the first sample.
   offset.mockReturnValue(-300)
   await actions.refreshAccount()
   expect(c.mock.remote.account.getNotifications).toHaveBeenLastCalledWith({
-    version: '0.0.0-test', locale: 'en', timezoneOffsetSeconds: 18_000,
+    version: '0.0.0-test', locale: 'ru', timezoneOffsetSeconds: 18_000,
   })
 }, 60_000)
 

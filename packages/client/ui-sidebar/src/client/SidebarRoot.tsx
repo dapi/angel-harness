@@ -310,13 +310,11 @@ export function SidebarRoot({
           {renderSlot('sidebar.settings', {
             wide,
             navigationEntries: [
-              ...panels.filter(({ id }) => id === FIXED_PANEL_ID || id === 'schedules').map(({ id, label }) => ({
-                id, label,
-                ...(id === FIXED_PANEL_ID ? { children: [
+              ...panels.filter(({ id }) => id === FIXED_PANEL_ID || id === 'schedules').flatMap(({ id, label }) =>
+                id === FIXED_PANEL_ID ? [
                   { id, label: t('plugins.browse') },
                   { id: 'create-plugin', label: t('plugins.create') },
-                ] } : {}),
-              })),
+                ] : [{ id, label }]),
               ...(panels.some(({ id }) => id !== FIXED_PANEL_ID && id !== 'schedules') ? [{
                 id: 'other-tools', label: t('tools.other'),
                 children: panels.filter(({ id }) => id !== FIXED_PANEL_ID && id !== 'schedules').map(({ id, label }) => ({ id, label })),
