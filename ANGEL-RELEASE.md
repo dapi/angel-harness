@@ -55,7 +55,8 @@ Private derivative of DeepSeek Harness. Upstream history and MIT license are ret
 - Full GUI test run had 50 failures in untouched modules; the broad web E2E run failed and timed out. No successful rendered-UI or authenticated generation E2E is claimed. Existing telemetry warnings remain.
 - Installed `/Applications/Angel Agency.app`, version 0.1.1; `~/.angel` retained. Previous app retained locally for rollback. Cooperative quit and SIGTERM did not stop the old process; it was force-stopped before replacement. New app launched in the background.
 - DMG: `apps/desktop/.desktop-build/targets/mac-arm64/unsigned-artifacts/angel-0.1.1-mac-arm64-unsigned.dmg`.
-- SHA256: `10d46c9f345f40c1f67950b3e1b3a655e35558c755041d489f945633740ee0b0`.
+- Rebuilt 0.1.1 adds the packaging date/time in UTC to About on macOS and to the About dialog on other platforms. The timestamp is embedded in the packaged manifest, not calculated at application launch. Desktop version tests: 5 passed; desktop compilation and both aggregate type checks passed. Reinstalled and launched in the background; ad-hoc signature and DMG checksum verified.
+- SHA256 of the rebuilt DMG: `e143b86967329f166a76e2efd0b546ef719af7ead3416c0a7afa6ba5a3e8e403`.
 - This is a local unsigned/notarization-free release; the public download remains 0.1.0. Native Codex login, shipped aa defaults and openai-proxy changes are not part of this release. Independent two-axis review has not been completed.
 
 ## Earlier pending gates — historical, not current build status

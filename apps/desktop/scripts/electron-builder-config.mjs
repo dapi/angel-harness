@@ -110,6 +110,7 @@ export function createElectronBuilderConfig(
     appId,
     protocols: [{ name: 'Angel', schemes: ['angel'] }],
     extraMetadata: {
+      dshBuildTime: new Date().toISOString(),
       dshDesktopAppId: appId,
       dshDesktopUpdateChannel: update?.channel ?? 'nightly',
       ...(policy === undefined ? {} : { dshMandatoryUpdatePolicy: policy }),

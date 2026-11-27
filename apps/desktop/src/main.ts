@@ -474,11 +474,17 @@ async function main(): Promise<void> {
     }
     finally { ordinaryDialogs.delete(controller) }
   }
+  const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
+  const buildTime = typeof manifest === 'object' && manifest !== null && 'dshBuildTime' in manifest
+    && typeof manifest.dshBuildTime === 'string' ? manifest.dshBuildTime : undefined
+  const buildDate = buildTime === undefined ? undefined : new Date(buildTime)
+  const aboutBuild = buildDate === undefined || !Number.isFinite(buildDate.getTime()) ? ''
+    : new Intl.DateTimeFormat(locale.id, { dateStyle: 'medium', timeStyle: 'long', timeZone: 'UTC' }).format(buildDate)
   // Copy comes from the same locale as the update prompts so the dialog
   // chrome and its content never mix languages.
   const showAbout = async (): Promise<void> => {
     await ordinaryMessageBox({ type: 'info', title: locale.messages.aboutMenu, message: locale.messages.aboutProduct,
-      detail: formatDesktopMessage(locale.messages.aboutVersion, { version: app.getVersion() }),
+      detail: [formatDesktopMessage(locale.messages.aboutVersion, { version: app.getVersion() }), aboutBuild].filter(Boolean).join('\n'),
       buttons: [locale.messages.updateAcknowledge], cancelId: 0 })
   }
   const commandManager = new DesktopCommandManager({
@@ -705,7 +711,6 @@ async function main(): Promise<void> {
     return startup
   }
 
-  const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
   const packagedChannel = desktopUpdateChannel(manifest)
   const channelSettings = new DesktopUpdateSettings(app.getPath('userData'), packagedChannel)
   const initialChannel = await channelSettings.load()
@@ -1173,7 +1178,7 @@ async function main(): Promise<void> {
     applicationVersion: app.getVersion(),
     // The release has no separate build number; omit Electron's bundle version.
     version: '',
-    copyright: '',
+    copyright: aboutBuild,
     iconPath: applicationIconPath,
   })
   // A custom application menu replaces Electron's default menu, so macOS needs
