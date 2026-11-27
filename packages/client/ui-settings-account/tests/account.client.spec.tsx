@@ -151,6 +151,29 @@ it.each([en, zh].flatMap(copy => ([false, true, 'unknown'] as const).map(running
   expect(screen.queryByRole('menu')).toBeNull()
 })
 
+it('opens folded tools and plugin creation from the footer submenus', async () => {
+  const operations = mount({ status: 'signed-out', attempt: null })
+  cleanup()
+  const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+  const onNavigate = vi.fn()
+  render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} wide settingsOpen={false}
+    useAccount={selector => selector(operations.hooks.account.getSnapshot())}
+    useTheme={selector => selector(operations.hooks.theme.getSnapshot())}
+    openSettings={vi.fn()} openOnboarding={vi.fn()} onNavigate={onNavigate}
+    navigationEntries={[
+      { id: 'plugins', label: 'Plugins', children: [{ id: 'plugins', label: 'Browse plugins' }, { id: 'create-plugin', label: 'Create your plugin' }] },
+      { id: 'schedules', label: 'Automation tasks' },
+    ]} t={key => key in en ? en[key as AccountKey] : key} />)
+  fireEvent.click(screen.getByRole('button', { name: en.menu }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Plugins' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Create your plugin' }))
+  expect(onNavigate).toHaveBeenLastCalledWith('create-plugin')
+  expect(screen.queryByRole('menu')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en.menu }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Automation tasks' }))
+  expect(onNavigate).toHaveBeenLastCalledWith('schedules')
+})
+
 it.each([en, zh])('updates the Settings menu keycaps and accessible combination from its owner', async (copy) => {
   const operations = mount({ status: 'signed-out', attempt: null }, copy)
   cleanup()

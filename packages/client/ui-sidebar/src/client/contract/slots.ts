@@ -211,7 +211,18 @@ export interface SidebarSectionInjected {
  * Owner share of the sidebar settings seat: the column display state the
  * occupant's trigger row must render against (wide row vs rail icon).
  */
+/** Localized navigation choice passed to the footer launcher. */
+export interface SidebarNavigationEntry {
+  readonly id: string
+  readonly label: string
+  readonly children?: readonly SidebarNavigationEntry[]
+}
+
 export interface SidebarSettingsOwnerProps {
+  /** Workspace tools folded into the footer menu. */
+  navigationEntries?: readonly SidebarNavigationEntry[]
+  /** Activate a tool without changing its pin state. */
+  onNavigate?: (id: string) => void
   /** Whether the sidebar renders wide content (false = 56px rail). */
   wide: boolean
 }
@@ -239,6 +250,8 @@ export type SidebarRootInjected = {
    * recent Workspace, or clear into the New Session pure view when none exist.
    */
   startSession: (workspaceId?: WorkspaceId) => void
+  /** Start an unsent plugin-creation draft. */
+  createPlugin?: () => void
   /** Toggle the sidebar column through the layout service. */
   toggleSidebar: () => void
   /** Select the global panel addressed by a sidebar row. */

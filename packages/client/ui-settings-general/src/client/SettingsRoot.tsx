@@ -122,7 +122,8 @@ function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, onSelect
  */
 export function SettingsRoot(props: SettingsRootComponentProps) {
   const {
-    wide, reconnect, useConnectionState, useSections, useOnboardingSteps, useSessions, renderSlot, renderFactorySlot, t,
+    wide, navigationEntries, onNavigate, reconnect, useConnectionState, useSections, useOnboardingSteps, useSessions,
+    renderSlot, renderFactorySlot, t,
     useDesktopUpdate, openDesktopUpdate, useStore, actions, useShortcuts,
   } = props
   const { open, activeId } = useStore(state => state)
@@ -233,6 +234,8 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
       <div className={clsx(css.triggerRow, !wide && css.railRow)}>
         {renderSlot('settings.launcher', {
           wide, settingsOpen: open, openSettings,
+          ...(navigationEntries === undefined ? {} : { navigationEntries }),
+          ...(onNavigate === undefined ? {} : { onNavigate }),
           ...(shortcut?.keys.length ? { settingsShortcut: { keys: shortcut.keys, aria: shortcut.aria } } : {}),
           openOnboarding: (id) => { close(); setRequestedOnboarding(id) },
         }, { fallback: <Tooltip disabled={open} label={t('trigger')} shortcutKeys={shortcut?.keys}>

@@ -35,7 +35,7 @@ export const ru = {
   'expand': 'Развернуть',
   'back': 'Назад',
   'brand.localBuild': 'Angel Agency',
-  'workspace.defaultName': 'Рабочая область по умолчанию',
+  'workspace.defaultName': 'Личное пространство',
   'unknown': 'Неизвестно',
   'none': 'Нет',
   'truncated': 'Усечено',

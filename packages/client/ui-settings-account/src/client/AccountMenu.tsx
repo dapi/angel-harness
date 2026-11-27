@@ -21,6 +21,7 @@ export type AccountMenuProps = PropsRuntime<'settings.launcher'> & PropsLocale<'
  */
 export function AccountMenu({
   subscribeSessionExpired, subscribeModelSignInRequired, wide, settingsShortcut, openSettings, openOnboarding, settingsOpen,
+  navigationEntries, onNavigate,
   useAccount, useTheme, signOut, hasRunningAccountTasks, refreshAccount,
   contactUs, showLogin, start, cancel, avatarFailed, t,
 }: AccountMenuProps) {
@@ -67,6 +68,11 @@ export function AccountMenu({
         {wide && <span className={css.label}>{signedIn ? label : t('more')}</span>}
       </button>}
       items={[
+        ...(navigationEntries ?? []).map(entry => ({
+          id: `tool:${entry.id}`, label: entry.label,
+          ...(entry.children === undefined ? {} : { submenu: entry.children.map(child => ({ id: `tool:${child.id}`, label: child.label })) }),
+        })),
+        ...(navigationEntries?.length ? [{ type: 'separator' as const, id: 'tools-divider' }] : []),
         { id: 'settings', label: t('settings'), icon: <IconSettingsOutlineRegular size={14} />,
           ...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut }) },
         { id: 'contact', label: t('contactUs'), icon: <IconPaperPlaneOutlineRegular size={14} /> },
@@ -75,7 +81,8 @@ export function AccountMenu({
       ]}
       onClose={() => { setOpen(false) }}
       onSelect={(id) => {
-        if (id === 'settings') { setOpen(false); trigger.current?.focus(); openSettings() }
+        if (id.startsWith('tool:')) { setOpen(false); onNavigate?.(id.slice(5)) }
+        else if (id === 'settings') { setOpen(false); trigger.current?.focus(); openSettings() }
         else if (id === 'contact') { setOpen(false); contactUs() }
         else if (id === 'signin') beginSignIn()
         else void requestSignOut()

@@ -146,9 +146,10 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
 
 describe('SidebarRoot shell', () => {
   it('puts navigation and workspaces in one viewport without scrolling primary controls or the footer', () => {
-    mountShell({ panels: [{ id: 'notes' as SidebarPanelMetadata['id'], order: 1, label: 'Notes' }] })
+    const shell = mountShell({ panels: [{ id: 'notes' as SidebarPanelMetadata['id'], order: 1, label: 'Notes' }] })
     const viewport = document.querySelector('[data-sidebar-scrollport]')!
-    expect(viewport.contains(screen.getByRole('navigation'))).toBe(true)
+    expect(screen.queryByRole('navigation')).toBeNull()
+    expect(shell.settingsOwner().navigationEntries).toEqual([{ id: 'other-tools', label: 'Other tools', children: [{ id: 'notes', label: 'Notes' }] }])
     expect(viewport.contains(screen.getByTestId('region'))).toBe(true)
     for (const button of screen.getAllByRole('button', { name: 'New session' })) {
       expect(viewport.contains(button)).toBe(false)

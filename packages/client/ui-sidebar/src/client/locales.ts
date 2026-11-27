@@ -11,6 +11,7 @@ export const zh = {
   'panels.label': '全局面板',
   'navigation.label': '导航',
   'panels.more': '更多',
+  'tools.other': '其他工具', 'plugins.browse': '浏览插件', 'plugins.create': '创建插件', 'plugins.prompt': '创建一个带左侧栏入口的插件。',
   'version.copied': '版本号复制成功',
 } satisfies Record<string, string>
 
@@ -28,6 +29,7 @@ export const en = {
   'panels.label': 'Global panels',
   'navigation.label': 'Navigation',
   'panels.more': 'More',
+  'tools.other': 'Other tools', 'plugins.browse': 'Browse plugins', 'plugins.create': 'Create your plugin', 'plugins.prompt': 'Create a plugin with a left sidebar entry.',
   'version.copied': 'Version copied',
 } satisfies Record<SidebarKey, string>
 
@@ -42,6 +44,7 @@ export const ja = {
   'panels.label': 'グローバルパネル',
   'navigation.label': 'ナビゲーション',
   'panels.more': 'その他',
+  'tools.other': '他のツール', 'plugins.browse': 'プラグインを見る', 'plugins.create': 'プラグインを作成', 'plugins.prompt': '左サイドバーに項目があるプラグインを作成してください。',
   'version.copied': 'バージョンをコピーしました',
 } satisfies Record<keyof typeof en, string>
 
@@ -56,6 +59,7 @@ export const es = {
   'panels.label': 'Paneles globales',
   'navigation.label': 'Navegación',
   'panels.more': 'Más',
+  'tools.other': 'Otras herramientas', 'plugins.browse': 'Explorar complementos', 'plugins.create': 'Crear complemento', 'plugins.prompt': 'Crea un complemento con una entrada en la barra lateral izquierda.',
   'version.copied': 'Versión copiada',
 } satisfies Record<keyof typeof en, string>
 
@@ -70,6 +74,7 @@ export const fr = {
   'panels.label': 'Panneaux globaux',
   'navigation.label': 'Navigation',
   'panels.more': 'Plus',
+  'tools.other': 'Autres outils', 'plugins.browse': 'Voir les plugins', 'plugins.create': 'Créer un plugin', 'plugins.prompt': 'Créez un plugin avec une entrée dans la barre latérale gauche.',
   'version.copied': 'Version copiée',
 } satisfies Record<keyof typeof en, string>
 
@@ -84,6 +89,7 @@ export const de = {
   'panels.label': 'Globale Bereiche',
   'navigation.label': 'Navigation',
   'panels.more': 'Mehr',
+  'tools.other': 'Weitere Werkzeuge', 'plugins.browse': 'Plugins durchsuchen', 'plugins.create': 'Plugin erstellen', 'plugins.prompt': 'Erstelle ein Plugin mit einem Eintrag in der linken Seitenleiste.',
   'version.copied': 'Version kopiert',
 } satisfies Record<keyof typeof en, string>
 
@@ -98,6 +104,7 @@ export const ru = {
   'panels.label': 'Глобальные панели',
   'navigation.label': 'Навигация',
   'panels.more': 'Ещё',
+  'tools.other': 'Другие инструменты', 'plugins.browse': 'Просмотреть плагины', 'plugins.create': 'Создать свой плагин', 'plugins.prompt': 'Создай плагин с пунктом в левой боковой панели.',
   'version.copied': 'Версия скопирована',
 } satisfies Record<keyof typeof en, string>
 
@@ -112,5 +119,6 @@ export const pt = {
   'panels.label': 'Painéis globais',
   'navigation.label': 'Navegação',
   'panels.more': 'Mais',
+  'tools.other': 'Outras ferramentas', 'plugins.browse': 'Explorar plugins', 'plugins.create': 'Criar plugin', 'plugins.prompt': 'Crie um plugin com uma entrada na barra lateral esquerda.',
   'version.copied': 'Versão copiada',
 } satisfies Record<keyof typeof en, string>

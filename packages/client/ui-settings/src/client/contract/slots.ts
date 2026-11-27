@@ -181,6 +181,14 @@ export interface SettingsNoticeOwnerProps {
 
 /** Sidebar launcher geometry and settings navigation. */
 export interface SettingsLauncherOwnerProps {
+  /** Localized tools folded into the footer launcher. */
+  navigationEntries?: readonly {
+    readonly id: string
+    readonly label: string
+    readonly children?: readonly { readonly id: string; readonly label: string }[]
+  }[]
+  /** Activate a tool selected in the footer menu. */
+  onNavigate?: (id: string) => void
   /** Whether the sidebar shows labels. */
   wide: boolean
   /** Whether the settings dialog covers the sidebar; a launcher may treat a false-to-true edge as one Settings entry. */
