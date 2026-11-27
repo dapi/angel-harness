@@ -27,6 +27,13 @@ describe('desktop package-set selection', () => {
     await expect(import('../scripts/prepare-package-set.ts')).resolves.toHaveProperty('prepareDesktopPackageSet')
   })
 
+  it('carries fork-built catalog providers as CLI production dependencies', () => {
+    const cli = JSON.parse(readFileSync(new URL('../../cli/package.json', import.meta.url), 'utf8')) as { dependencies: Record<string, string> }
+    for (const name of ['@deepseek-ai/dsh-subagent-codex', '@deepseek-ai/dsh-subagent-claude-code']) {
+      expect(cli.dependencies[name]).toBe('workspace:*')
+    }
+  })
+
   it('includes only the available internal production closure', () => {
     const available = new Map<string, PackedDesktopPackage>([
       ['@deepseek-ai/dsh', packed('@deepseek-ai/dsh', {

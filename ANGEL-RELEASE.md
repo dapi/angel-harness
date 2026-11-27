@@ -22,7 +22,19 @@ Private derivative of DeepSeek Harness. Upstream history and MIT license are ret
 - Desktop and brand package TypeScript compilation passed.
 - `git diff --check` passed.
 
-## Pending gates — NOT a published release
+## Plugin correction — 2026-11-27
+
+- Codex and Claude Code now ship as CLI production dependencies built with this fork, rather than attempting to fetch unpublished `@deepseek-ai/*@0.1.0` packages from npm. Installation-carried catalog providers are switchable optional bundles; upstream registry resolution remains unchanged for genuinely external installs.
+- Seven optional plugins were each enabled and disabled through the real PluginManager in disposable profiles, both before and after ASAR packaging: voice input, plugin market, auto review, LiveShare, Forge, Codex and Claude Code. All returned `applied`, with enabled inventory and no bundle error. These are activation checks, not authenticated feature/end-to-end checks.
+- Unit tests: manager 178 passed; providers and package-set 122 passed; provider Loader composition 2 passed. Four real-Git manager cases hit 5-second timeouts during a parallel build; the entire manager suite passed with a 20-second timeout on retry. Desktop TypeScript and whitespace checks passed.
+- Existing product telemetry reports missing `serviceVersion` during smoke startup; product analytics waits for that service. This warning did not prevent plugin activation and remains unresolved.
+- v11 packaged runtime, native dependencies, offline external plugin installation/removal, Office conversion/render/recalculation and codesign verification passed. Installed copy replaced only after quitting; runtime home/settings retained.
+- Installed application: `/Applications/Angel Agency.app`.
+- DMG: `apps/desktop/.desktop-build/targets/mac-arm64/unsigned-artifacts/angel-0.1.0-mac-arm64-unsigned.dmg`.
+- SHA256: `89a3ae7901aa0311c8c0aa984e05eacad008636ab437a7f8b1cf36812eb45d01`.
+- Build evidence: `/tmp/aa-build-v11.log`; disposable-profile checks perform no authenticated Codex/Claude requests, recording, sharing, or GitHub writes. CDN/site still require publication of this artifact.
+
+## Earlier pending gates — historical, not current build status
 
 - DMG packaging is running; primary runtime validation and Office document round trips passed. Current log: `/tmp/aa-build-v5.log`. Earlier failures were network timeouts and unsynchronized workspace versions, now reconciled using the canonical release bump.
 - Rendered UI / packaged application smoke verification; final branding and profile-isolation checks.

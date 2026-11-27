@@ -1447,6 +1447,20 @@ it.each(OPTIONAL_BUNDLES)('offers %s switched off and never removable', async (o
   expect(await manager.removeBundle(offered)).toMatchObject({ changed: false, application: 'failed' })
 })
 
+it.each(OFFICIAL_ON_DEMAND_CATALOG)('enables installation-carried $packageName without npm', async (entry) => {
+  const { manager, profile, bundle } = await fixture()
+  bundle(entry.packageName, [], profile.home)
+  writeFileSync(profile.installAnchor, JSON.stringify({ name: 'installation', dependencies: { [entry.packageName]: getDshRuntimeVersion() } }))
+  const pnpm = vi.spyOn(operations, 'runProfilePnpm')
+  onTestFinished(() => { pnpm.mockRestore() })
+  expect((await manager.listBundles()).find(row => row.name === entry.packageName)).toMatchObject({
+    availability: 'installation', optional: true, enabled: false, removable: false,
+  })
+  expect(await manager.setBundleEnabled(entry.packageName, true)).toMatchObject({ application: 'applied' })
+  expect(await manager.setBundleEnabled(entry.packageName, false)).toMatchObject({ application: 'applied' })
+  expect(pnpm).not.toHaveBeenCalled()
+})
+
 it('removes a selected bundle no dependency holds by deselecting it without pnpm', async () => {
   const { manager, dir } = await fixture()
   const manifest = readProfileManifest('test', dir)
@@ -1968,7 +1982,7 @@ it('keeps a broken installation-carried catalog entry visible with offline metad
   mkdirSync(broken, { recursive: true })
   writeFileSync(join(broken, 'package.json'), '{')
   expect((await manager.listBundles()).find(bundle => bundle.name === entry.packageName)).toMatchObject({
-    official: true, availability: 'missing', enabled: false, installed: false, optional: false, removable: false,
+    official: true, availability: 'missing', enabled: false, installed: false, optional: true, removable: false,
     meta: entry.meta, installTarget: { version: getDshRuntimeVersion() }, error: { code: 'operation-error' },
   })
 })

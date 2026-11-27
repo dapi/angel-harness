@@ -13,6 +13,16 @@ import { createPluginProfile } from '../src/project-manager.ts'
 import type { DesktopRuntimeDescriptor } from '../src/runtime-tree.ts'
 
 const OFFICE_SKILLS = ['office']
+// Main-page optional cards, plus the two catalog providers whose npm lookup failed.
+const PLUGIN_SMOKE_BUNDLES = [
+  '@deepseek-ai/dsh-experimental-voice-input-bundle',
+  '@deepseek-ai/dsh-experimental-plugin-market-bundle',
+  '@deepseek-ai/dsh-experimental-auto-review',
+  '@deepseek-ai/dsh-experimental-liveshare',
+  '@deepseek-ai/dsh-experimental-forge-bundle',
+  '@deepseek-ai/dsh-subagent-codex',
+  '@deepseek-ai/dsh-subagent-claude-code',
+]
 
 /**
  * Require the bundled `office` skill to be listed and loaded with a nonempty body.
@@ -114,6 +124,31 @@ export function apply(ctx) {
         response.end(inspect(error, { depth: 5 }))
       }
     } }))
+  ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/desktop-smoke-official-plugins',
+    async handler(_request, response) {
+      try {
+        const bundles = await ctx.pluginManager.listBundles()
+        const results = []
+        for (const name of ${JSON.stringify(PLUGIN_SMOKE_BUNDLES)}) {
+          const bundle = bundles.find(bundle => bundle.name === name)
+          if (bundle === undefined) throw new Error('missing packaged plugin: ' + name)
+          if (bundle.enabled) throw new Error('plugin should start disabled: ' + name)
+          if (bundle.error?.code === 'unsupported-platform') {
+            results.push({ name: bundle.name, skipped: 'unsupported-platform' })
+            continue
+          }
+          const enabled = await ctx.pluginManager.setBundleEnabled(bundle.name, true)
+          const state = (await ctx.pluginManager.listBundles()).find(item => item.name === bundle.name)
+          const disabled = await ctx.pluginManager.setBundleEnabled(bundle.name, false)
+          results.push({ name: bundle.name, availability: bundle.availability, enabled,
+            state: state === undefined ? undefined : { enabled: state.enabled, error: state.error }, disabled })
+        }
+        response.end(JSON.stringify(results))
+      } catch (error) {
+        response.statusCode = 500
+        response.end(inspect(error, { depth: 5 }))
+      }
+    } }))
   ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/desktop-smoke-skills',
     async handler(_request, response) {
       try {
@@ -205,6 +240,25 @@ export function apply(ctx) {
     const loadedSkills = await skills.json() as { name: string; bytes: number }[]
     assertOfficeSkillsLoadable(loadedSkills)
     console.log('desktop runtime: packaged Office skills listed and loaded')
+    const plugins = await fetch(new URL('/desktop-smoke-official-plugins', ready.url), {
+      headers: { cookie }, signal: AbortSignal.timeout(240_000),
+    })
+    const pluginResults = await plugins.text()
+    console.log(`desktop runtime: official plugin activation results ${pluginResults}`)
+    if (!plugins.ok) throw new Error(`desktop runtime: official plugin checks failed: ${pluginResults}`)
+    const checkedPlugins = JSON.parse(pluginResults) as {
+      name: string
+      skipped?: string
+      enabled?: { application: string }
+      disabled?: { application: string }
+      state?: { enabled: boolean; error?: unknown }
+    }[]
+    for (const result of checkedPlugins) {
+      if (result.skipped !== undefined) continue
+      if (result.enabled?.application === 'failed' || result.disabled?.application === 'failed' || result.state?.enabled !== true || result.state.error !== undefined) {
+        throw new Error(`desktop runtime: official plugin activation failed: ${JSON.stringify(result)}`)
+      }
+    }
     for (const { extension } of inputs) {
       const converted = await fetch(new URL(`/desktop-smoke-office/${extension}`, ready.url), {
         headers: { cookie }, signal: AbortSignal.timeout(120_000),

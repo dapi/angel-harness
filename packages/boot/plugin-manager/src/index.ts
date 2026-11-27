@@ -526,10 +526,12 @@ export class PluginManager extends TypertRemoteService {
     const runtimeVersion = getDshRuntimeVersion()
     for (const name of names) {
       const installed = dependencies.includes(name)
-      const optional = OPTIONAL_BUNDLES.includes(name)
       const enabled = selected.includes(name)
       const shipped = Object.hasOwn(installation.dependencies ?? {}, name)
       const offered = catalog.get(name)
+      // Forked distributions may carry catalog bundles built with their own runtime.
+      // Offer those copies as optional instead of downloading a matching npm release.
+      const optional = OPTIONAL_BUNDLES.includes(name) || (shipped && offered !== undefined)
       const official = optional || offered !== undefined
       let target: Pick<BundleInfo, 'installTarget'> = {}
       let targetError: ManagementError | undefined
