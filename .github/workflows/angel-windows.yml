@@ -1,0 +1,35 @@
+name: Angel Windows unsigned
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '^24.22.3'
+      - run: pnpm install --frozen-lockfile
+      - name: Build unsigned Angel installer (no automatic or mandatory updates)
+        run: pnpm run package:desktop:win:x64:unsigned
+      - name: Record SHA256
+        run: |
+          Get-ChildItem apps/desktop/.desktop-build -Recurse -Filter *.exe | Where-Object { $_.DirectoryName -match 'unsigned-artifacts$' } | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)" | Out-File -Encoding ascii "$($_.FullName).sha256"
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: angel-windows-x64-unsigned
+          path: |
+            apps/desktop/.desktop-build/**/unsigned-artifacts/*.exe
+            apps/desktop/.desktop-build/**/unsigned-artifacts/*.sha256
+          if-no-files-found: error
+          retention-days: 14
