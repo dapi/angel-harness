@@ -21,7 +21,7 @@ jobs:
         run: pnpm run package:desktop:win:x64:unsigned
       - name: Record SHA256
         run: |
-          Get-ChildItem apps/desktop/.desktop-build -Recurse -Filter *.exe | Where-Object { $_.DirectoryName -match 'unsigned-artifacts$' } | ForEach-Object {
+          Get-ChildItem apps/desktop/.desktop-build -Recurse -Force -Filter *.exe | Where-Object { $_.DirectoryName -match 'unsigned-artifacts$' } | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
             "$hash  $($_.Name)" | Out-File -Encoding ascii "$($_.FullName).sha256"
           }
@@ -31,5 +31,6 @@ jobs:
           path: |
             apps/desktop/.desktop-build/**/unsigned-artifacts/*.exe
             apps/desktop/.desktop-build/**/unsigned-artifacts/*.sha256
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
