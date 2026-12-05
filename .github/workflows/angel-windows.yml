@@ -1,11 +1,21 @@
-name: Angel Windows unsigned
+name: Angel Harness unsigned releases
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   package:
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            target: win:x64
+            artifact: windows-x64
+          - os: macos-15
+            target: mac:arm64
+            artifact: mac-arm64
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     defaults:
       run:
@@ -17,19 +27,20 @@ jobs:
         with:
           node-version: '^24.22.3'
       - run: pnpm install --frozen-lockfile
-      - name: Build unsigned Angel installer (no automatic or mandatory updates)
-        run: pnpm run package:desktop:win:x64:unsigned
+      - name: Build unsigned Angel Harness 0.1.2 (no automatic or mandatory updates)
+        run: pnpm run package:desktop:${{ matrix.target }}:unsigned -- --build-version 0.1.2
       - name: Record SHA256
         run: |
-          Get-ChildItem apps/desktop/.desktop-build -Recurse -Force -Filter *.exe | Where-Object { $_.DirectoryName -match 'unsigned-artifacts$' } | ForEach-Object {
+          Get-ChildItem apps/desktop/.desktop-build -Recurse -Force -File | Where-Object { $_.DirectoryName -match 'unsigned-artifacts$' -and $_.Extension -in '.exe', '.dmg' } | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
             "$hash  $($_.Name)" | Out-File -Encoding ascii "$($_.FullName).sha256"
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: angel-windows-x64-unsigned
+          name: angel-harness-${{ matrix.artifact }}-unsigned
           path: |
             apps/desktop/.desktop-build/**/unsigned-artifacts/*.exe
+            apps/desktop/.desktop-build/**/unsigned-artifacts/*.dmg
             apps/desktop/.desktop-build/**/unsigned-artifacts/*.sha256
           include-hidden-files: true
           if-no-files-found: error

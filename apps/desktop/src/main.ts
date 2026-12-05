@@ -1174,7 +1174,7 @@ async function main(): Promise<void> {
   const applicationIconPath = development ? join(app.getAppPath(), 'resources', 'icon-windows.png')
     : join(process.resourcesPath, 'icon.png')
   app.setAboutPanelOptions({
-    applicationName: 'Angel Agency',
+    applicationName: 'Angel Harness',
     applicationVersion: app.getVersion(),
     // The release has no separate build number; omit Electron's bundle version.
     version: '',
@@ -1482,7 +1482,7 @@ async function main(): Promise<void> {
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
-    // Angel Agency opens the workspace even before a provider is configured.
+    // Angel Harness opens the workspace even before a provider is configured.
     // Account and API-key setup remain available from the workspace settings.
     await enterWorkspace()
   }

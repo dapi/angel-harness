@@ -34,7 +34,7 @@ export const ru = {
   'collapse': 'Свернуть',
   'expand': 'Развернуть',
   'back': 'Назад',
-  'brand.localBuild': 'Angel Agency',
+  'brand.localBuild': 'Angel Harness',
   'workspace.defaultName': 'Личное пространство',
   'unknown': 'Неизвестно',
   'none': 'Нет',
