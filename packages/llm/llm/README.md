@@ -188,6 +188,10 @@ These limits define where this service stops and other packages or future work b
 - **`GenerateOptions.sessionId` is a locally-declared brand** — importing dsh-session's `SessionId` would create a dependency cycle.
 - **Tool updates require session history** — `GenerateOptions.tools` contains active definitions. `toolHistory` supplies the initial declarations and historically resolved additions from `Session.toolHistory()`. At adapter dispatch, `projectToolUpdates` constructs deferred declarations and retains removed definitions for `in-history`; `addition-only` omits removed definitions and removal messages. Removing any tool or adding tools to an empty set on an addition-only route rebuilds the baseline from the declarations available after that update. Deferred declarations count as existing tools. Superseded tool blocks are omitted while unrelated content survives; subsequent additions remain deferred. Unsupported routes receive active tools without developer messages or `deferLoading`. Missing history or a request prefix omitting recorded updates falls back to current declarations without developer messages. Explicitly deferred tools become immediate during a rebuild only if an addition has already activated them; unactivated declarations remain deferred.
 
+### Optional discovery capabilities
+
+`LlmModelDiscoveryRequest.metadata: 'litellm'` opts an endpoint interrogation into adapter-owned enrichment. `LlmDiscoveredModel.supportsReasoning` is evidence, not a level declaration: only `reasoningEfforts` supplies dispatchable level-to-wire mappings (or an explicit `false`). Normalization preserves these fields alongside `inputModalities`; discovery does not persist configuration or grant access to models absent from the original listing.
+
 <a id="dev-note"></a>
 ### Dev Note
 

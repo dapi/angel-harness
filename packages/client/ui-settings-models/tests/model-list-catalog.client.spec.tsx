@@ -104,3 +104,41 @@ it('restores inherited image input after a failed catalog read is retried manual
   expect(discover).toHaveBeenCalledTimes(2)
   expect(onChange).not.toHaveBeenCalled()
 })
+
+
+it('opts into LiteLLM metadata and fills absent fields without erasing manual overrides', async () => {
+  const discover = vi.fn<ModelsOperations['discoverModels']>().mockResolvedValue({ kind: 'found', models: [
+    { id: 'auto', inputModalities: ['text', 'image'], reasoningEfforts: { high: 'high' } },
+    { id: 'manual', inputModalities: ['text', 'image'], reasoningEfforts: { high: 'high' } },
+  ] })
+  const onChange = vi.fn()
+  render(<ModelListEditor
+    models={[{ id: 'auto' }, { id: 'manual', input: ['text'], reasoningEfforts: false }]}
+    onChange={onChange} probe={{ settingsNs: 'llm-pi-ai', baseURL: 'https://synthetic.invalid/v1' }}
+    disabled={false} t={key => en[key]} onBusyChange={() => {}} operations={operations(discover)}
+  />)
+  fireEvent.click(screen.getByRole('checkbox', { name: en.fetchLiteLlm }))
+  fireEvent.click(screen.getByRole('button', { name: en.fetchModels }))
+  const picker = await screen.findByRole('dialog', { name: en.fetchTitle })
+  fireEvent.click(within(picker).getByRole('button', { name: en.fetchAdopt }))
+  expect(discover).toHaveBeenCalledWith('llm-pi-ai', expect.objectContaining({ metadata: 'litellm' }))
+  expect(onChange).toHaveBeenCalledWith([
+    { id: 'auto', input: ['text', 'image'], reasoningEfforts: { high: 'high' } },
+    { id: 'manual', input: ['text'], reasoningEfforts: false },
+  ])
+})
+
+it('does not send a hidden LiteLLM opt-in after switching away from an OpenAI protocol', async () => {
+  const discover = vi.fn<ModelsOperations['discoverModels']>().mockResolvedValue({ kind: 'found', models: [{ id: 'm' }] })
+  const props = {
+    models: [{ id: 'm' }], onChange: vi.fn(), disabled: false,
+    t: (key: keyof typeof en) => en[key], onBusyChange: () => {}, operations: operations(discover),
+  }
+  const { rerender } = render(<ModelListEditor {...props} probe={{ settingsNs: 'llm-pi-ai', baseURL: 'https://synthetic.invalid/v1', api: 'openai-responses' }} />)
+  fireEvent.click(screen.getByRole('checkbox', { name: en.fetchLiteLlm }))
+  rerender(<ModelListEditor {...props} probe={{ settingsNs: 'llm-pi-ai', baseURL: 'https://synthetic.invalid/v1', api: 'anthropic-messages' }} />)
+  expect(screen.queryByRole('checkbox', { name: en.fetchLiteLlm })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en.fetchModels }))
+  await screen.findByRole('dialog', { name: en.fetchTitle })
+  expect(discover).toHaveBeenCalledExactlyOnceWith('llm-pi-ai', { baseURL: 'https://synthetic.invalid/v1', api: 'anthropic-messages' })
+})

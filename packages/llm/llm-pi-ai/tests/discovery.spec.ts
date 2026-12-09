@@ -595,3 +595,35 @@ describe('recorded provider listings', () => {
     await expect(ctx.llm.discoverModels('llm-pi-ai', { baseURL: server.url, api })).resolves.toEqual(models)
   })
 })
+
+
+describe('opt-in LiteLLM enrichment', () => {
+  it('uses the same credential and preserves confirmed metadata through runtime normalization', async () => {
+    const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer synthetic-key')
+      expect(init?.redirect).toBe('error')
+      return new Response(JSON.stringify(String(url).endsWith('/model/info')
+        ? { data: [{ model_name: 'alias', model_info: { supports_vision: true, supports_reasoning: false } }] }
+        : { data: [{ id: 'alias' }] }))
+    })
+    vi.stubGlobal('fetch', fetcher)
+    const ctx = await harness()
+    const models = await ctx.llm.discoverModels('llm-pi-ai', {
+      baseURL: 'https://synthetic.invalid/prefix/v1', apiKey: 'synthetic-key', metadata: 'litellm',
+    })
+    expect(models).toEqual([{ id: 'alias', name: 'alias', inputModalities: ['text', 'image'], supportsReasoning: false, reasoningEfforts: false }])
+    expect(fetcher.mock.calls.map(call => String(call[0]))).toEqual([
+      'https://synthetic.invalid/prefix/v1/models', 'https://synthetic.invalid/prefix/v1/model/info',
+    ])
+  })
+  it('keeps listing when enrichment is denied, invalid or unreachable', async () => {
+    for (const failure of ['denied', 'invalid', 'unreachable']) {
+      vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request) => {
+        if (String(url).endsWith('/models')) return new Response('{"data":[{"id":"alias"}]}')
+        if (failure === 'unreachable') throw new Error('synthetic outage')
+        return failure === 'denied' ? new Response('', { status: 403 }) : new Response('not JSON')
+      }))
+      expect(await discoverModels({ baseURL: 'https://synthetic.invalid/v1', metadata: 'litellm' })).toEqual([{ id: 'alias', name: 'alias' }])
+    }
+  })
+})

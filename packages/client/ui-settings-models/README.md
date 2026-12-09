@@ -153,6 +153,10 @@ These limits define the editor's field coverage and the page's reach; they are c
 - **Interrogation covers OpenAI-compatible, Anthropic Messages, and Gemini API endpoints** — OpenAI protocols accept a standard `data` array or an enriched `models` map, while Anthropic and Gemini use their native model-listing routes; every other protocol reports that it cannot be asked and its models are entered by hand.
 - **Undeclared live routes render nowhere** — a route registered without a configurable-provider declaration has no settings address; it stays visible in pickers but not on this page's rows.
 
+### LiteLLM discovery
+
+For custom OpenAI-compatible routes, the Fetch action offers an explicit LiteLLM metadata checkbox. It uses the same credential and endpoint, and adoption fills missing model fields without replacing explicit manual overrides. Confirmed vision input can be adopted directly. Reasoning requires a complete supported-level mapping; a server reporting reasoning support alone does not enable guessed levels. Existing explicit values must be edited manually when changing their capability contract.
+
 <a id="dev-note"></a>
 ### Dev Note
 

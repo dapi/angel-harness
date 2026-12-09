@@ -145,6 +145,7 @@ function adopt(candidate: LlmDiscoveredModel): ModelDraft {
     ...candidate.contextWindow === undefined ? {} : { contextWindow: candidate.contextWindow },
     ...candidate.maxTokens === undefined ? {} : { maxTokens: candidate.maxTokens },
     ...candidate.inputModalities === undefined ? {} : { input: [...candidate.inputModalities] },
+    ...candidate.reasoningEfforts === undefined ? {} : { reasoningEfforts: candidate.reasoningEfforts },
   }
 }
 
@@ -156,6 +157,10 @@ function adopt(candidate: LlmDiscoveredModel): ModelDraft {
 export function ModelListEditor(props: ModelListEditorProps): ReactNode {
   const { models, onChange, probe, operations, t, disabled, onBusyChange } = props
   const { catalogProvider } = props
+  const [liteLlm, setLiteLlm] = useState(false)
+  const canUseLiteLlm = catalogProvider === undefined
+    && (probe.api === undefined || probe.api.startsWith('openai-'))
+  const useLiteLlm = canUseLiteLlm && liteLlm
   const [busy, setBusy] = useState(false)
   useEffect(() => { onBusyChange(busy) }, [busy, onBusyChange])
   const [failure, setFailure] = useState<string | undefined>(undefined)
@@ -213,6 +218,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
     setFailure(undefined)
     try {
       const answer = await operations.discoverModels(probe.settingsNs, {
+        ...useLiteLlm ? { metadata: 'litellm' as const } : {},
         ...probe.provider === undefined ? {} : { provider: probe.provider },
         ...probe.baseURL === undefined || probe.baseURL.length === 0 ? {} : { baseURL: probe.baseURL },
         ...probe.api === undefined ? {} : { api: probe.api },
@@ -274,7 +280,11 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
   const emptiesList = models.length > 0 && keptRows.length === 0 && addedRows.length === 0
 
   const adoptPicked = (): void => {
-    onChange([...keptRows, ...addedRows])
+    const byId = new Map(activeCandidates.map(candidate => [candidate.id, candidate]))
+    onChange([...keptRows.map((row) => {
+      const candidate = byId.get(textOf(row, 'id'))
+      return !useLiteLlm || candidate === undefined ? row : { ...adopt(candidate), ...row }
+    }), ...addedRows])
     rowState.forget(removedRows)
     closePicker()
   }
@@ -345,6 +355,13 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
           {busy ? t('fetching') : t('fetchModels')}
         </button>
       </div>
+      {canUseLiteLlm ? (
+        <label>
+          <input type="checkbox" checked={liteLlm} disabled={disabled || busy}
+            onChange={(event) => { setLiteLlm(event.target.checked) }} />
+          {t('fetchLiteLlm')}
+        </label>
+      ) : null}
       {models.length === 0 ? <p className={styles['modelEmpty']}>{t('modelsEmpty')}</p> : null}
       <AnimatedRows className={styles['modelList'] as string} rowKeys={rowState.rows.map(row => String(row.key))} ready resetKey="">
         {rowState.rows.map(({ model, key, expanded, order }, index) => (

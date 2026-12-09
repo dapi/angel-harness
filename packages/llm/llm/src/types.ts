@@ -313,6 +313,8 @@ export interface LlmModelDiscoveryRequest {
   baseURL?: string
   /** Wire protocol the endpoint speaks, when the draft names one. */
   api?: string
+  /** Opt-in metadata enrichment at the same LiteLLM endpoint, with the same credential. */
+  metadata?: 'litellm'
   /** Credential for this interrogation alone; the harness never stores it. */
   apiKey?: string
 }
@@ -349,6 +351,10 @@ export interface LlmDiscoveredModel {
   maxTokens?: number
   /** Accepted input types when disclosed by the catalog or endpoint; absent means unknown. */
   inputModalities?: readonly ModelModality[]
+  /** Confirmed reasoning capability; absent means unknown and true does not imply levels. */
+  supportsReasoning?: boolean
+  /** Confirmed level-to-wire mapping; false explicitly disables reasoning. */
+  reasoningEfforts?: false | Readonly<Partial<Record<'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max', string | null>>>
 }
 
 /**

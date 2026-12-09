@@ -28,6 +28,7 @@ import { INVALID_CREDENTIAL_CODE, LlmError } from '@deepseek-ai/dsh-llm'
 import type { LlmDiscoveredModel, LlmModelDiscoveryOperation } from '@deepseek-ai/dsh-llm'
 import { attributionHeaders } from '@deepseek-ai/dsh-llm'
 import { catalogModels } from './catalog.ts'
+import { enrichLiteLlmModels } from './litellm-discovery.ts'
 
 /**
  * Protocols whose model listing this module can read. OpenAI protocols use
@@ -368,8 +369,9 @@ export async function discoverModels(
   const supplied = request.apiKey ?? await stored?.resolveApiKey()
   const apiKey = supplied === undefined ? undefined : usableProbeKey(supplied)
   let response: Response
+  const headers = new Headers(stored?.headers === undefined ? undefined : Object.entries(stored.headers))
   try {
-    const headers = new Headers(stored?.headers === undefined ? undefined : Object.entries(stored.headers))
+    // Credential headers stay Host-owned for both discovery requests.
     headers.set('accept', 'application/json')
     if (api === 'anthropic-messages') {
       headers.set('anthropic-version', ANTHROPIC_VERSION)
@@ -382,6 +384,7 @@ export async function discoverModels(
     for (const [name, value] of Object.entries(attributionHeaders())) headers.set(name, value)
     response = await fetch(url, {
       method: 'GET',
+      ...request.metadata === 'litellm' ? { redirect: 'error' as const } : {},
       headers,
       ...request.signal === undefined ? {} : { signal: request.signal },
     })
@@ -415,5 +418,19 @@ export async function discoverModels(
   } catch (error: unknown) {
     throw new LlmError(`${url} did not answer with JSON`, 'DISCOVERY_FAILED', { cause: error })
   }
-  return api === 'google-generative-ai' ? readGeminiListing(body) : readListing(body)
+  const models = api === 'google-generative-ai' ? readGeminiListing(body) : readListing(body)
+  if (request.metadata !== 'litellm' || !api.startsWith('openai-')) return models
+  const infoUrl = url.replace(/\/models$/, '/model/info')
+  try {
+    const info = await fetch(infoUrl, {
+      headers,
+      redirect: 'error',
+      signal: AbortSignal.any([AbortSignal.timeout(5000), ...request.signal === undefined ? [] : [request.signal]]),
+    })
+    if (!info.ok) { await info.body?.cancel(); return models }
+    return enrichLiteLlmModels(models, JSON.parse(await readBounded(info, infoUrl)))
+  } catch {
+    if (request.signal?.aborted) throw new LlmError('model discovery aborted by caller', 'ABORTED')
+    return models
+  }
 }

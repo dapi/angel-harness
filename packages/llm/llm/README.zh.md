@@ -188,6 +188,10 @@ const configure = (maxTokens: number): ConfigureCall =>
 - **`GenerateOptions.sessionId` 是本地声明的品牌类型**——导入 dsh-session 的 `SessionId` 会产生依赖循环。
 - **工具更新需要会话历史** — `GenerateOptions.tools` 包含当前有效定义。`toolHistory` 提供 `Session.toolHistory()` 派生的初始声明及已解析历史定义的添加记录。适配器分发时，`projectToolUpdates` 构造延迟声明，并在 `in-history` 模式保留已移除定义；`addition-only` 省略已移除定义和移除消息。在 addition-only 路由移除任何工具或向空工具集添加工具时，使用该次更新后的可用声明重建基线。延迟声明也计入已有工具。已被取代的工具块会被省略，其他内容保留；后续添加仍保持延迟加载。不支持更新的路由接收有效工具，不携带 developer 消息或 `deferLoading`。缺少历史或请求前缀遗漏已记录更新时，回退为当前声明且不发送 developer 消息。显式延迟工具仅在已有添加记录将其激活时，才会在重建时变为立即加载；尚未激活的声明仍保持延迟加载。
 
+### 可选的发现能力
+
+`LlmModelDiscoveryRequest.metadata: 'litellm'` 显式启用适配器的端点元数据补充。`LlmDiscoveredModel.supportsReasoning` 只表示能力证据，不声明推理等级；只有 `reasoningEfforts` 提供可发送的等级到 API 参数值映射（或显式 `false`）。规范化保留这些字段及 `inputModalities`；发现不会持久化配置，也不会授予原始模型列表之外的访问权限。
+
 <a id="dev-note"></a>
 ### 开发备注
 
