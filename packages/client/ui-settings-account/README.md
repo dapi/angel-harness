@@ -50,6 +50,8 @@ Account profile and balance cards share the [settings card material and radius](
 
 The sidebar account menu uses the shared Menu surface and backdrop blur. The signed-in menu keeps the shared row typography; the signed-out menu carries its own wider rows. Both menus label the questionnaire entry Feedback. Its Settings row shows the effective key combination supplied by the shell. Closing Settings returns focus to the sidebar account launcher.
 
+A profile plugin can register a primary sign-in through `accountUi`. It replaces the footer's built-in sign-in item, shows the contributed pending state, and links to the contributed settings section when signed in. Disposing the contribution restores the built-in action; an existing DeepSeek account still has its own sign-out item.
+
 The account card’s More account information link has no underline and opens the root of the Host-provided Platform usage URL in the system browser, following `platformOrigin`.
 
 Sign out first queries running account-token tasks and opens a confirmation dialog. The warning describes interruption when such tasks exist; otherwise it explains that data is retained and the account can be signed in again. Cancel, close, and Escape dismiss without signing out. Failed impact queries still open confirmation with an explicit unknown-task warning; failed sign-out keeps the dialog available for retry.

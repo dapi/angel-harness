@@ -89,6 +89,10 @@ The tray renderer enlarges the whale by 20% around the tile center while preserv
 
 ## Key technical decisions
 
+Packaged Apple Silicon builds make the bundled Angel Gateway account available in new and existing Desktop profiles without shell configuration. The registered browser callback is `http://127.0.0.1:5531/oauth/callback`. Desktop leaves user patches intact; explicit account settings still override the bundled defaults. If the callback port is busy, close the process using it and retry sign-in.
+
+Angel's browser sign-in return uses `angel://open` only to bring Desktop forward. Development never claims that scheme. Packaged macOS Apple Silicon builds offer **Open Angel** when the OS selects that copy as the handler. Intel Mac and Windows builds use manual return. Set `DSH_DESKTOP_ANGEL_RETURN_QUALIFIED=0` at packaging time to disable the button without changing URL registration.
+
 The original artwork lives in `resources/icon.png` and `resources/icon.svg`; platform adaptations retain the whale and gradients in `resources/icon-windows.*` and `resources/icon-macos.*`. Export each platform SVG as a transparent 1024×1024 PNG. Electron-builder generates the multi-size ICO for the Windows application, installer, and uninstaller ([Windows icon requirements](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-construction)). The installation pages use matching artwork in both themes; the uninstaller's welcome and finish pages share `installer/assets/uninstaller-sidebar.png`, converted to a 164×314 BMP during preparation.
 
 Shortcut overrides are stored in `app.getPath('userData')/keybindings.json`, separately from `DSH_HOME`. The main process validates and serializes changes before publishing accepted bindings. Failed reads retain the last accepted bindings and block edits, including Restore All; unreadable and future-version files remain unchanged. Development can isolate these preferences with `DSH_DESKTOP_USER_DATA_DIR`; the launcher prints its resolved path. See the [shortcut service](../../packages/client/shortcuts/README.md) for format and conflict semantics.

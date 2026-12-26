@@ -21,6 +21,8 @@ export interface ModelSelectionProjectionState {
   readonly lastUsed: ModelSelection | null
   /** Later recorded selection not yet used by a matching model request. */
   readonly pending: ModelSelection | null
+  /** Whether the Session recorded a model choice independently of request history. */
+  readonly explicitlySelected: boolean
 }
 
 /**
@@ -72,21 +74,22 @@ const selectionSchema = z.object({
  */
 export const modelSelectionProjectionDefinition: Required<ProjectionDefinition<'modelSelection', ModelSelectionProjectionState>> = {
   key: 'modelSelection',
-  stateVersion: 3,
-  stateSchema: z.object({ lastUsed: selectionSchema, pending: selectionSchema }),
-  init: () => ({ lastUsed: null, pending: null }),
+  stateVersion: 4,
+  stateSchema: z.object({ lastUsed: selectionSchema, pending: selectionSchema, explicitlySelected: z.boolean() }),
+  init: () => ({ lastUsed: null, pending: null, explicitlySelected: false }),
   apply: (state, event) => {
     if (event.type === 'model/selection') {
-      return sameModelSelection(state.pending, event.data) ? state : { ...state, pending: event.data }
+      return sameModelSelection(state.pending, event.data) && state.explicitlySelected
+        ? state : { ...state, pending: event.data, explicitlySelected: true }
     }
     if (event.type !== 'request/header') return state
     const lastUsed = selectionOfHeader(event.data.header)
     const pending = sameModelSelection(state.pending, lastUsed) ? null : state.pending
-    return sameModelSelection(state.lastUsed, lastUsed) && pending === state.pending ? state : { lastUsed, pending }
+    return sameModelSelection(state.lastUsed, lastUsed) && pending === state.pending ? state : { ...state, lastUsed, pending }
   },
   wire: {
-    viewSchema: z.object({ lastUsed: selectionSchema, next: selectionSchema }),
-    view: state => ({ lastUsed: state.lastUsed, next: state.pending ?? state.lastUsed }),
+    viewSchema: z.object({ lastUsed: selectionSchema, next: selectionSchema, explicitlySelected: z.boolean().exactOptional() }),
+    view: state => ({ lastUsed: state.lastUsed, next: state.pending ?? state.lastUsed, explicitlySelected: state.explicitlySelected }),
   },
 }
 
@@ -104,20 +107,19 @@ export class AgentModel implements Model {
   ) {}
 
   current(): Readonly<ModelSelection> | undefined {
-    const recorded = this.recordedSelection()
+    const { explicitlySelected, pending, lastUsed } = this.readState()
+    const managed = explicitlySelected ? undefined : this.options.managedModel?.()
+    if (managed !== undefined) return { ...managed }
+    const recorded = pending ?? lastUsed
     if (recorded !== null) return { ...recorded }
     const { provider, model, reasoningEffort } = this.options
     return provider && model ? toSelection(provider, model, reasoningEffort) : undefined
   }
 
   select(selection: Readonly<ModelSelection>): void {
-    if (sameModelSelection(this.recordedSelection(), selection)) return
+    const { explicitlySelected, pending, lastUsed } = this.readState()
+    if (explicitlySelected && sameModelSelection(pending ?? lastUsed, selection)) return
     this.session.append('model/selection', toSelection(selection.provider, selection.model, selection.reasoningEffort))
-  }
-
-  private recordedSelection(): ModelSelection | null {
-    const state = this.readState()
-    return state.pending ?? state.lastUsed
   }
 }
 

@@ -1,0 +1,13 @@
+.angel-account-panel {
+  max-width: 46rem;
+  padding: 1rem;
+  color: var(--dsw-text-primary);
+}
+.angel-account-panel h2 { margin-block: 0 1rem; }
+.angel-account-panel p { line-height: 1.5; }
+.angel-account-panel dl { display: grid; grid-template-columns: minmax(7rem, auto) minmax(0, 1fr); gap: .75rem 1rem; }
+.angel-account-panel dd { margin: 0; overflow-wrap: anywhere; }
+.angel-account-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-block-start: 1rem; }
+.angel-account-actions button { font: inherit; padding: .5rem .875rem; border: 1px solid currentColor; border-radius: .375rem; color: inherit; background: transparent; cursor: pointer; }
+.angel-account-actions button:disabled { opacity: .6; cursor: default; }
+@media (max-width: 36rem) { .angel-account-panel dl { grid-template-columns: 1fr; gap: .25rem; } .angel-account-panel dd { margin-block-end: .75rem; } }

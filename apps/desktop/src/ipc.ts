@@ -19,6 +19,7 @@ export const DESKTOP_IPC = {
   shortcutsChanged: 'dsh-desktop:shortcuts-changed',
   shortcutsRecording: 'dsh-desktop:shortcuts-recording',
   boot: 'dsh-desktop:boot',
+  angelReturnAvailable: 'dsh-desktop:angel-return-available',
   enterWorkspace: 'dsh-desktop:enter-workspace',
   onboardingActive: 'dsh-desktop:onboarding-active',
   onboardingApiKey: 'dsh-desktop:onboarding-api-key',
@@ -89,7 +90,7 @@ export interface DesktopUpdatePresentation {
   readonly configurationError?: DesktopChannelState['error']
 }
 
-/** Product documents cannot supply update versions, package URLs, or installation authorization. */
+/** Native operations available only to the primary product document. */
 export interface DshDesktopProductApi {
   readonly fileActions: DesktopFileActions
   readonly protocolVersion: 1
@@ -97,6 +98,11 @@ export interface DshDesktopProductApi {
   readonly fileDrag: DesktopFileDrag
   readonly keyboard: DesktopKeyboardApi
   readonly shortcuts: DesktopShortcutsApi
+  /**
+   * Read whether the sign-in page can offer the focus-only `angel://open` link. Does not launch an app or change registration.
+   * @returns True only for an opted-in package that the OS currently selects for the link; otherwise false.
+   */
+  angelReturnAvailable(): Promise<boolean>
   /**
    * Local machine description for the feedback questionnaire.
    * @returns `name=value` fields separated by `; `, with no hostname, user name, or serial number.

@@ -89,8 +89,10 @@ export interface ModelSelection {
 export interface ModelSelectionProjection {
   /** Selection used by the latest recorded model request. */
   readonly lastUsed: ModelSelection | null
-  /** Selection the next model step uses; null while the Agent's initial options supply the route. */
+  /** Latest recorded selection or request route, before applying a managed default. */
   readonly next: ModelSelection | null
+  /** Whether a Session-local selection takes precedence over the managed default. */
+  readonly explicitlySelected?: boolean
 }
 
 declare module '@deepseek-ai/dsh-session-projection/types' {

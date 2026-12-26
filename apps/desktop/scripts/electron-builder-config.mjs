@@ -70,7 +70,13 @@ export function createElectronBuilderConfig(
   if (resolvedPlatform === 'win32') installWindowsDirectoryInstaller()
   const macOSSigning = packagesMacOS && !unsigned ? resolveMacOSSigningEnvironment(env) : undefined
   if (packagesMacOS && !unsigned && !skipNotarization) resolveMacOSNotarizationEnvironment(env)
-  const buildPaths = desktopTargetBuildPaths(resolveDesktopBuildTarget(env, hostPlatform, hostArch), env)
+  const target = resolveDesktopBuildTarget(env, hostPlatform, hostArch)
+  const buildPaths = desktopTargetBuildPaths(target, env)
+  const angelReturnQualification = env.DSH_DESKTOP_ANGEL_RETURN_QUALIFIED
+  if (angelReturnQualification !== undefined && !['0', '1'].includes(angelReturnQualification)) {
+    throw new Error('desktop package: DSH_DESKTOP_ANGEL_RETURN_QUALIFIED must be 0 or 1')
+  }
+  const angelReturnQualified = target === 'mac-arm64' && angelReturnQualification !== '0'
   const output = desktopArtifactOutput(buildPaths, { unsigned, skipNotarization })
   let primaryRuntimeDestination
   let dshDestination
@@ -113,6 +119,8 @@ export function createElectronBuilderConfig(
       dshBuildTime: new Date().toISOString(),
       dshDesktopAppId: appId,
       dshDesktopUpdateChannel: update?.channel ?? 'nightly',
+      ...(angelReturnQualified ? { dshAngelReturnQualifiedTarget: target } : {}),
+      ...(target === 'mac-arm64' ? { dshAngelManagedAccountTarget: target } : {}),
       ...(policy === undefined ? {} : { dshMandatoryUpdatePolicy: policy }),
       ...buildVersion === productVersion ? {} : { version: buildVersion },
       ...packaged === undefined ? {} : { dshBuildCommit: packaged.commit, dshBuildDirty: packaged.dirty },

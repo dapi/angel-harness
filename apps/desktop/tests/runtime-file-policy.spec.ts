@@ -93,6 +93,9 @@ it('applies package-specific rules inside scoped and nested dependency container
 it('retains native prebuilds for the selected macOS architecture', () => {
   const mac = { platform: 'darwin' as const, arch: 'arm64' }
   expect(desktopRuntimeFileExclusion('node-pty/prebuilds/darwin-arm64/pty.node', mac, 'darwin-arm64')).toBeUndefined()
+  const keyring = '@napi-rs/keyring-darwin-arm64/keyring.darwin-arm64.node'
+  expect(desktopRuntimeFileExclusion(keyring, mac, 'darwin-arm64')).toBeUndefined()
+  expect(desktopRuntimeFileExclusion(`@deepseek-ai/dsh-angel-account/node_modules/${keyring}`, mac, 'darwin-arm64')).toBeUndefined()
   expect(desktopRuntimeFileExclusion('node-pty/prebuilds/darwin-x64/pty.node', mac, 'darwin-arm64')).toBeDefined()
   expect(desktopRuntimeFileExclusion('node-pty/prebuilds/win32-x64/conpty.node', mac, 'darwin-arm64')).toBeDefined()
 })

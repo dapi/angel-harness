@@ -47,9 +47,9 @@ await handle.dispose()   // stops the loop, unregisters, removes the session, un
 <a id="model-selection"></a>
 ### Select a model
 
-`agent.model` implements `Model`, alongside `agent.inbox`. `current()` returns a detached selection: the pending choice, then the latest request's choice, then live `agent.options`; it returns `undefined` when no source supplies both provider and model. Reading does not pin a choice or change a prepared step.
+`agent.model` implements `Model`, alongside `agent.inbox`. `current()` returns a detached selection. Until the Session records an explicit choice, an available `agent.options.managedModel()` route takes precedence over request history. Otherwise the pending choice, latest request and live option fields apply in that order. No selection returns `undefined`. Reading does not pin a choice or change a prepared step.
 
-`select({ provider, model, reasoningEffort? })` assigns the complete choice for the next step whose preparation has not begun. Omitted effort uses adapter defaults; selection neither inherits old effort nor queries defaults. An equal recorded choice is a no-op, but a choice equal only to initial options is recorded as `model/selection`. Callers validate availability and capabilities; append failures retain the Session's existing guarantees.
+`select({ provider, model, reasoningEffort? })` assigns the complete choice for the next step whose preparation has not begun. Omitted effort uses adapter defaults. The first explicit choice records `model/selection` even when it matches request history or the default. A subsequent equal choice is a no-op. Callers validate availability and capabilities; append failures retain the Session's existing guarantees.
 
 Ordinary resume keeps the recorded choice. An entry point explicitly overriding the model first builds a complete selection, retaining the previous explicit effort only when the configured route is unchanged and omits effort, then calls `select()`. Web and ACP user selections call `select()` directly, so omitted effort means Auto. Selecting a Session model does not change deployment defaults.
 

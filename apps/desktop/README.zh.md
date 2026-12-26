@@ -89,6 +89,10 @@ Windows 在整个运行期间常驻托盘图标。悬停提示为产品名，单
 
 ## 关键技术决策
 
+Apple 芯片的软件包在新建和现有的 Desktop 配置中提供内置的 Angel Gateway 账号，无需配置 shell。浏览器使用已注册的回调地址 `http://127.0.0.1:5531/oauth/callback`。Desktop 不修改用户补丁；显式的账号设置仍优先于内置默认值。若回调端口被占用，请关闭占用该端口的进程后重试登录。
+
+Angel 登录后从浏览器返回时，`angel://open` 仅将 Desktop 切换到前台。开发版不注册此协议。在 Apple 芯片的 macOS 软件包中，操作系统选中当前副本作为处理程序时会显示 **Open Angel**。Intel Mac 和 Windows 需要手动返回。打包时设置 `DSH_DESKTOP_ANGEL_RETURN_QUALIFIED=0` 可禁用按钮，不会更改 URL 注册。
+
 设计师原稿位于 `resources/icon.png` 和 `resources/icon.svg`；平台适配保留鲸鱼与渐变，分别位于 `resources/icon-windows.*` 和 `resources/icon-macos.*`。将各平台 SVG 导出为透明的 1024×1024 PNG。electron-builder 为 Windows 应用、安装程序和卸载程序生成多尺寸 ICO（[Windows 图标要求](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-construction)）。安装页面在两种主题下使用匹配的图案；卸载程序的欢迎和完成页共用 `installer/assets/uninstaller-sidebar.png`，准备阶段将其转换为 164×314 BMP。
 
 快捷键覆盖保存在 `app.getPath('userData')/keybindings.json`，与 `DSH_HOME` 分离。主进程校验并串行保存修改后才发布已接受键位。读取失败保留上次接受的键位并阻止编辑，包括全部恢复；不可读和未来版本的文件保持不变。开发时可通过 `DSH_DESKTOP_USER_DATA_DIR` 隔离这些偏好，启动器会输出解析后的路径。格式和冲突语义见[快捷键服务](../../packages/client/shortcuts/README.zh.md)。

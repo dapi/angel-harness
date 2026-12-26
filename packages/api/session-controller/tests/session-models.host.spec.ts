@@ -390,6 +390,20 @@ describe('Web session model selection', () => {
     await ctx.fiber.dispose()
   })
 
+  it('publishes the active managed default without modifying the configured default', async () => {
+    const { configurationFixture } = await import('../../../settings/settings/tests/configuration-fixture.ts')
+    const configured = await configurationFixture({ hmr: false })
+    const { ctx } = await harness(undefined, configured.ctx)
+    try {
+      const saved = ctx.agentDefaultModel.configuredSelection()
+      const managed = { provider: 'deepseek-official', model: 'deepseek-reasoner' }
+      const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => saved, cwd: '/tmp' })
+      ctx.effect(() => ctx.agentDefaultModel.registerManagedSelection(() => managed))
+      expect(expectValue(await remote.modelCatalog())).toMatchObject({ default: managed, defaultManaged: true })
+      expect(ctx.agentDefaultModel.configuredSelection()).toEqual(saved)
+    } finally { await ctx.fiber.dispose() }
+  })
+
   it('groups successful providers and leaves an unlisted current selection out of the catalog', async () => {
     const { ctx, sessionId } = await harness({
       provider: 'deepseek-official',
@@ -399,6 +413,7 @@ describe('Web session model selection', () => {
     const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-chat' }), cwd: '/tmp' })
 
     const catalog = expectValue(await remote.modelCatalog())
+    expect(catalog.defaultManaged).toBeUndefined()
     expect(currentSelection(ctx, sessionId)).toEqual({
       provider: 'deepseek-official',
       model: 'private-preview',

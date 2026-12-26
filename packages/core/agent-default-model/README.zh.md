@@ -49,6 +49,8 @@ kind: "package-reference"
 
 `currentSelection()` 为新创建的 agent 返回一份独立的 `{ provider, model, reasoningEffort? }`；`saveSelection()` 为后续 agent 保存完整选择。
 
+Profile 插件可以注册一个实时托管默认值。该默认值可用时优先于配置默认值，但不会写入 profile 或覆盖显式的会话选择。释放注册后恢复配置默认值。
+
 ```text
 const selection = ctx.agentDefaultModel.currentSelection()
 await ctx.agentDefaultModel.saveSelection({ provider, model, reasoningEffort: 'high' })

@@ -36,6 +36,8 @@ export interface AgentOptions {
   model?: string
   /** Adapter-owned reasoning effort for the selected provider/model route. */
   reasoningEffort?: ReasoningEffortId | undefined
+  /** Read the current managed route for a Session with no explicit model selection. */
+  managedModel?: () => Readonly<ModelSelection> | undefined
   /** Maximum output tokens for each conversation-model request. */
   maxTokens?: number
 }
@@ -53,8 +55,9 @@ export interface CancelOptions {
 /** Agent-owned access to the model choice for future steps. */
 export interface Model {
   /**
-   * Resolve the choice for the next step to begin preparation. Recorded choices
-   * take precedence over the last request and then the Agent's live options.
+   * Resolve the choice for the next step to begin preparation. An explicit
+   * selection protects the Session from managed defaults. Otherwise the managed
+   * route takes precedence over the last request and then the live options.
    * This read neither starts a step nor changes an already-prepared step.
    * @returns a detached choice, or undefined when no source names both provider and model.
    */
@@ -63,8 +66,8 @@ export interface Model {
   /**
    * Replace the next step's complete selection. Omitted effort follows adapter
    * defaults without inheriting a previous effort or resolving defaults here.
-   * An equal recorded choice is a no-op; an options-only fallback is
-   * always recorded. Callers own model availability and capability validation.
+   * An equal choice is a no-op only after an explicit selection was recorded.
+   * Callers own model availability and capability validation.
    * The append uses the Session's existing persistence and failure guarantees.
    * @param selection - complete provider, model, and optional explicit effort.
    */

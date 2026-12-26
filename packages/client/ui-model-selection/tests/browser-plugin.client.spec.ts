@@ -71,6 +71,7 @@ const GROUPS = [{
 async function bench(locale: 'zh' | 'en' = 'zh') {
   const ctx = new Context()
   let defaultSelection: ModelSelection = { provider: 'deepseek-official', model: 'deepseek-v4-flash' }
+  let defaultManaged = false
   let selected = defaultSelection
   const calls = { models: 0, select: 0 }
   const projections = new Map<SessionId, SnapshotStore<ModelSelectionProjection | undefined>>()
@@ -87,6 +88,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
         ok: true as const,
         value: {
           default: defaultSelection,
+          ...defaultManaged ? { defaultManaged: true as const } : {},
           routableProviders: routable ? ['deepseek-official'] : [],
           groups: routable ? groups : [],
           failures: [],
@@ -194,7 +196,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
     rejectSelection: () => {
       selectionFailure = new RemoteError('session/writer-held', 'writer held', { sessionId: sid('owned') })
     },
-    setHostCurrent: (selection: ModelSelection) => { defaultSelection = selection },
+    setHostCurrent: (selection: ModelSelection, managed = false) => { defaultSelection = selection; defaultManaged = managed },
     setProjected: (id: SessionId, value: ModelSelectionProjection) => { projections.get(id)?.set(value) },
     address: (id: SessionId) => { addressed.add(id) },
     setGroups: (next: typeof GROUPS) => { groups = next },
@@ -438,6 +440,42 @@ describe('ui-model-selection dual entry', () => {
         status: 'ready',
       })
     })
+  })
+
+  it('shows the managed default in implicit and blank Sessions without submitting a selection', async () => {
+    const b = await bench()
+    try {
+      const previous = { provider: 'deepseek-official', model: 'deepseek-v4-flash' }
+      const managed = { provider: 'deepseek-official', model: 'deepseek-v4-pro' }
+      const implicit = b.mint('implicit')
+      const explicit = b.mint('explicit')
+      const legacy = b.mint('legacy')
+      const blank = b.mint('blank', true)
+      implicit.projection.set({ lastUsed: previous, next: previous, explicitlySelected: false })
+      explicit.projection.set({ lastUsed: previous, next: previous, explicitlySelected: true })
+      legacy.projection.set({ lastUsed: previous, next: previous })
+      blank.projection.set({ lastUsed: null, next: null, explicitlySelected: false })
+      const seat = (id: string) => b.seat().inject!(sid(id)).directory
+      const directories = ['implicit', 'explicit', 'legacy', 'blank'].map(seat)
+      await b.ctx.modelDirectories.directoryFor(sid('implicit')).load()
+      expect(directories.map(directory => directory.getSnapshot().current)).toEqual([previous, previous, previous, previous])
+
+      b.setHostCurrent(managed, true)
+      b.remote.emit('llm/models-updated', [managed.provider])
+      await vi.waitFor(() => {
+        expect(directories.map(directory => directory.getSnapshot().current)).toEqual([managed, previous, previous, managed])
+      })
+      expect(b.calls.select).toBe(0)
+
+      b.setHostCurrent(previous)
+      b.remote.emit('llm/models-updated', [managed.provider])
+      await vi.waitFor(() => {
+        expect(directories.map(directory => directory.getSnapshot().current)).toEqual([previous, previous, previous, previous])
+      })
+      expect(b.calls.select).toBe(0)
+    } finally {
+      await b.ctx.fiber.dispose()
+    }
   })
 
   it('retains the last catalog on refresh failure and recovers on retry', async () => {

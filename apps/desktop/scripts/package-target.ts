@@ -492,6 +492,10 @@ export async function packageTarget(
         : ['run', 'release:pack', '--family', 'dsh']),
       '--out', buildPaths.packedDsh, ...packArguments,
     ], buildEnv, REPOSITORY_ROOT)
+    // The Apple Silicon Desktop carries the private account independently of the npm release family.
+    if (!invocation.unsigned && target.name === 'mac-arm64') {
+      await executePreparation(['--dir', 'packages/bundle/angel-account', 'pack', '--pack-destination', buildPaths.packedDsh], buildEnv, REPOSITORY_ROOT)
+    }
     await executePreparation([
       '--dir',
       'apps/desktop-host',

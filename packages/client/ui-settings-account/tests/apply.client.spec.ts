@@ -16,6 +16,7 @@ import { ChatSettingsSchema as ChatConfig } from '../../ui-chat/src/chat-setting
 import { DeveloperToolsSettingsSchema as SettingsConfig } from '../../ui-settings/src/developer-tools-settings.ts'
 import type { DesktopOnboardingInjected } from '../src/client/DesktopOnboardingEntry.tsx'
 import type { AccountSectionInjected } from '../src/client/AccountSection.tsx'
+import type { PrimaryAccountAction } from '../src/client/account-ui.ts'
 import { CONTACT_CONFIG_GLOBAL } from '../src/contact-config.ts'
 import { AccountPlatformHost } from '../src/client/AccountPlatformHost.tsx'
 import type { AccountPlatformHostInjected } from '../src/client/AccountPlatformHost.tsx'
@@ -78,6 +79,31 @@ withoutAccountAccess('opens no account stream and registers no account surface w
   expect(c.ctx.slots.entries('settings.section').some(entry => entry.options.id === 'account')).toBe(false)
 }, 60_000)
 
+it('publishes a footer contribution and restores the fallback when it is disposed', async ({ start }) => {
+  const c = await start()
+  const entry = c.ctx.slots.entries('settings.launcher')[0]!
+  const injected: object = entry.inject!()
+  const { primaryAccountAction: action } = (injected as { hooks: { primaryAccountAction: import('@deepseek-ai/dsh-client-ui-slots').HostObservable<PrimaryAccountAction | undefined> } }).hooks
+  const updated = vi.fn()
+  const stop = action.subscribe(updated)
+  const listeners = new Set<() => void>()
+  let state: PrimaryAccountAction = { kind: 'sign-in', label: 'Sign in to Angel' }
+  const remove = c.ctx.accountUi.registerPrimarySignIn({ sectionId: 'angel-account', signIn: async () => true, state: {
+    getSnapshot: () => state,
+    subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+  } })
+  expect(action.getSnapshot()).toEqual(state)
+  state = { kind: 'pending', label: 'Signing in to Angel…' }
+  for (const listener of listeners) listener()
+  expect(action.getSnapshot()).toEqual(state)
+  expect(updated).toHaveBeenCalledTimes(2)
+  remove()
+  expect(action.getSnapshot()).toBeUndefined()
+  expect(updated).toHaveBeenCalledTimes(3)
+  expect(listeners.size).toBe(0)
+  stop()
+}, 60_000)
+
 it('claims account balance notices from the frame-wide quota chain and declines generic quota', async ({ start }) => {
   vi.stubGlobal('dshDesktop', {})
   const c = await start()
@@ -97,7 +123,8 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   vi.stubGlobal('dshDesktop', {})
   const c = await start()
   const actions = operations(c)
-  expect(c.ctx.slots.entries('settings.models.sign-in')[0]!.inject!()).toBe(actions)
+  const modelActions = c.ctx.slots.entries('settings.models.sign-in')[0]!.inject!()
+  expect(modelActions).toMatchObject({ start: actions.start, hooks: { account: actions.hooks.account } })
   // The account UI follows the live theme service through the framework hook channel.
   const theme = c.ctx.get('theme') as ThemeRuntime
   const onTheme = vi.fn()
@@ -126,7 +153,7 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().details?.profile).toEqual(profile) })
   const entry = c.ctx.slots.entries('settings.section').find(entry => entry.options.id === 'account')!
-  expect(entry.inject!()).toBe(actions)
+  expect(entry.inject!()).toMatchObject({ start: actions.start, hooks: { account: actions.hooks.account } })
   expect(resolveSlotLabel(entry.options.label)).toBe('Аккаунт')
   actions.contactUs()
   const support = new URL(String(open.mock.calls.at(-1)![0]))

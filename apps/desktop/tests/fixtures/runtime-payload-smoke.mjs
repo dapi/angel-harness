@@ -147,6 +147,11 @@ try {
   await checkPty()
   console.error('runtime payload: search')
   await checkSearch()
+  if (process.platform === 'darwin' && process.arch === 'arm64') {
+    console.error('runtime payload: Angel Keychain binding')
+    const requireAngel = createRequire(requireRuntime.resolve('@deepseek-ai/dsh-angel-account'))
+    assert.equal(typeof requireAngel('@napi-rs/keyring').AsyncEntry, 'function')
+  }
   console.error('runtime payload: checks complete; awaiting process exit')
 } finally {
   // This private tree contains only fixture files; Windows may release handles after terminal exit.

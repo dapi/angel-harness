@@ -30,11 +30,13 @@ import { DesktopOnboardingEntry, type DesktopOnboardingInjected } from './Deskto
 import { readOnboardingApiKeyPresence } from './onboarding-credentials.ts'
 import { refreshAfterReturn } from './account-refresh.ts'
 import { AccountAvatarLoader } from './account-avatar.ts'
+import type { PrimaryAccountSignIn } from './account-ui.ts'
 export type { AccountSectionInjected, AccountSectionProps } from './AccountSection.tsx'
 export type { AccountMenuProps } from './AccountMenu.tsx'
 export type { AccountSnapshot } from './AccountSection.tsx'
 export type { AccountKey } from './locales.ts'
 export type { AccountUi, AccountUiState, AccountNotificationsOwnerProps } from './account-ui.ts'
+export type { PrimaryAccountAction, PrimaryAccountSignIn } from './account-ui.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap { 'settings.account': AccountKey }
@@ -59,7 +61,29 @@ export function apply(ctx: Context): void {
   ctx.effect(() => () => { avatar.dispose() }, 'account: profile picture lifetime')
   /** @param locale - requested language. @returns client metadata with the current timezone. */
   const client = (locale: string) => accountClientMetadata(locale, process.env.DSH_CLIENT_VERSION)
-  ctx.provide('accountUi', { getSnapshot: () => snapshot, clientMetadata: client })
+  let primarySignIn: PrimaryAccountSignIn | undefined
+  const primaryListeners = new Set<() => void>()
+  const publishPrimary = () => { for (const listener of primaryListeners) listener() }
+  const primaryAccountAction = {
+    getSnapshot: () => primarySignIn?.state.getSnapshot(),
+    subscribe: (listener: () => void) => { primaryListeners.add(listener); return () => { primaryListeners.delete(listener) } },
+  }
+  ctx.provide('accountUi', {
+    getSnapshot: () => snapshot,
+    clientMetadata: client,
+    registerPrimarySignIn(contribution) {
+      if (primarySignIn !== undefined) throw new Error('The footer already has a primary account sign-in')
+      const unsubscribe = contribution.state.subscribe(publishPrimary)
+      primarySignIn = contribution
+      publishPrimary()
+      return () => {
+        if (primarySignIn !== contribution) return
+        primarySignIn = undefined
+        unsubscribe()
+        publishPrimary()
+      }
+    },
+  })
   let revision = 0
   let refreshing: Promise<void> | undefined
   const refresh = (): Promise<void> => {
@@ -283,7 +307,11 @@ export function apply(ctx: Context): void {
     }, AccountPlatformHost))
   }
   ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.launcher', () => ctx.slots.register({
-    name: 'settings.launcher', locale: 'settings.account', inject: () => operations,
+    name: 'settings.launcher', locale: 'settings.account', inject: () => ({
+      ...operations,
+      primarySignIn: () => primarySignIn,
+      hooks: { ...operations.hooks, primaryAccountAction },
+    }),
   }, AccountMenu)))
   ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.notice', () => ctx.slots.register({
     name: 'settings.notice', inject: () => operations,

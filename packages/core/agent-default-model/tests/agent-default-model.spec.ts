@@ -33,6 +33,22 @@ it('persists complete selections through its owning profile entry', async () => 
   expect(standalone.agentDefaultModel.currentSelection().model).toBe('original')
 })
 
+it('withdraws a live managed default without changing the configured model', async () => {
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
+  await liveConfig(ctx, DefaultModel, { provider: 'configured', model: 'previous' })
+  const defaults = ctx.agentDefaultModel
+  let available = false
+  const remove = defaults.registerManagedSelection(() => available ? { provider: 'angel', model: 'sol' } : undefined)
+  expect(defaults.currentSelection()).toEqual({ provider: 'configured', model: 'previous' })
+  available = true
+  expect(defaults.currentSelection()).toEqual({ provider: 'angel', model: 'sol' })
+  expect(defaults.configuredSelection()).toEqual({ provider: 'configured', model: 'previous' })
+  expect(() => defaults.registerManagedSelection(() => undefined)).toThrow('already registered')
+  remove()
+  expect(defaults.currentSelection()).toEqual({ provider: 'configured', model: 'previous' })
+})
+
 it('serializes overlapping saves and continues after a rejected write', async () => {
   const { configurationFixture } = await import('../../../settings/settings/tests/configuration-fixture.ts')
   const { ctx } = await configurationFixture({ hmr: false })

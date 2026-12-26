@@ -49,6 +49,8 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 
 `currentSelection()` returns a detached `{ provider, model, reasoningEffort? }` for a newly created agent; `saveSelection()` stores the complete selection for later agents.
 
+A profile plugin can register one live managed default. It takes precedence over the configured default while available, without writing the profile or overriding explicit session choices. Disposing the registration restores the configured default.
+
 ```text
 const selection = ctx.agentDefaultModel.currentSelection()
 await ctx.agentDefaultModel.saveSelection({ provider, model, reasoningEffort: 'high' })

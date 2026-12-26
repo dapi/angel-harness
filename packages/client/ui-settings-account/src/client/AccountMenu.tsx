@@ -3,17 +3,19 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Toast, Menu, IconEllipsisOutlineMedium, IconPaperPlaneOutlineRegular, IconSettingsOutlineRegular, IconUserOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { AccountSectionInjected } from './AccountSection.tsx'
 import { SignOutDialog } from './SignOutDialog.tsx'
 import { SignInDialog } from './SignInDialog.tsx'
 import { LogoutIcon } from './LogoutIcon.tsx'
 import { AccountAvatar } from './AccountAvatar.tsx'
-import type {} from './account-ui.ts'
+import type { PrimaryAccountAction, PrimaryAccountSignIn } from './account-ui.ts'
 import css from './AccountMenu.module.css'
 
 /** Account launcher composed by the settings shell. */
 export type AccountMenuProps = PropsRuntime<'settings.launcher'> & PropsLocale<'settings.account'> & InjectFace<AccountSectionInjected>
+  & Partial<InjectFace<{ hooks: { primaryAccountAction: HostObservable<PrimaryAccountAction | undefined> }
+    primarySignIn: () => PrimaryAccountSignIn | undefined }>>
 
 /** The signed-in label stays empty while the profile loads.
  * @param props - sidebar geometry, settings navigation and account operations.
@@ -23,7 +25,7 @@ export function AccountMenu({
   subscribeSessionExpired, subscribeModelSignInRequired, wide, settingsShortcut, openSettings, openOnboarding, settingsOpen,
   navigationEntries, onNavigate,
   useAccount, useTheme, signOut, hasRunningAccountTasks, refreshAccount,
-  contactUs, showLogin, start, cancel, avatarFailed, t,
+  contactUs, showLogin, start, cancel, avatarFailed, primarySignIn, usePrimaryAccountAction, t,
 }: AccountMenuProps) {
   // The launcher outlives the panel, so a false-to-true edge is one Settings entry:
   // re-renders, section switches and tab switches inside one open must not read again.
@@ -45,6 +47,8 @@ export function AccountMenu({
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const [busy, setBusy] = useState(false)
+  const [primaryFailed, setPrimaryFailed] = useState(false)
+  const primary = usePrimaryAccountAction?.(value => value)
   const [signOutImpact, setSignOutImpact] = useState<boolean | 'unknown'>()
   const requestSignOut = async () => {
     setBusy(true)
@@ -54,9 +58,20 @@ export function AccountMenu({
   }
   // The plugin's start publishes `loginFailed` before it rejects, so the dialog owns the report.
   const beginSignIn = (): void => { setOpen(false); void start().catch(() => undefined) }
+  const activatePrimary = (): void => {
+    const contribution = primarySignIn?.()
+    if (contribution === undefined) return
+    const action = contribution.state.getSnapshot()
+    if (action.kind === 'pending') return
+    setOpen(false)
+    if (action.kind === 'settings') { trigger.current?.focus(); openSettings(contribution.sectionId); return }
+    setPrimaryFailed(false)
+    void contribution.signIn().then((success) => { if (!success) setPrimaryFailed(true) }, () => setPrimaryFailed(true))
+  }
   return <div className={css.root} data-inset={signedIn && wide}>
     {signInNotice > 0 && <Toast key={signInNotice} text={t('modelSignInRequired')} onDone={() => { setSignInNotice(0) }} />}
     {expiryNotice && <Toast text={t('sessionExpired')} onDone={() => { setExpiryNotice(false) }} />}
+    {primaryFailed && <Toast text={t('failureTitle')} onDone={() => { setPrimaryFailed(false) }} />}
     <Menu open={open} side="top" portal autoFocus className={css.anchor} listClassName={signedIn ? undefined : css.signedOutMenu}
       anchor={<button ref={trigger} type="button" className={css.trigger} data-collapsed={!wide} data-signed-out={!signedIn} aria-label={t('menu')}
         aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(value => !value) }}>
@@ -76,14 +91,16 @@ export function AccountMenu({
         { id: 'settings', label: t('settings'), icon: <IconSettingsOutlineRegular size={14} />,
           ...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut }) },
         { id: 'contact', label: t('contactUs'), icon: <IconPaperPlaneOutlineRegular size={14} /> },
-        ...(signedIn ? [{ id: 'signout', label: t('signOut'), icon: <LogoutIcon />, disabled: busy }]
-          : [{ id: 'signin', label: t('signIn'), icon: <IconUserOutlineRegular size={14} /> }]),
+        ...(primary === undefined ? [] : [{ id: 'primary-account', label: primary.label, icon: <IconUserOutlineRegular size={14} />, disabled: primary.kind === 'pending' }]),
+        ...(signedIn ? [{ id: 'signout', label: t(primary === undefined ? 'signOut' : 'signOutDeepSeek'), icon: <LogoutIcon />, disabled: busy }]
+          : primary === undefined ? [{ id: 'signin', label: t('signIn'), icon: <IconUserOutlineRegular size={14} /> }] : []),
       ]}
       onClose={() => { setOpen(false) }}
       onSelect={(id) => {
         if (id.startsWith('tool:')) { setOpen(false); onNavigate?.(id.slice(5)) }
         else if (id === 'settings') { setOpen(false); trigger.current?.focus(); openSettings() }
         else if (id === 'contact') { setOpen(false); contactUs() }
+        else if (id === 'primary-account') activatePrimary()
         else if (id === 'signin') beginSignIn()
         else void requestSignOut()
       }} />

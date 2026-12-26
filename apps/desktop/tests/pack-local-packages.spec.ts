@@ -35,6 +35,10 @@ function fixture(profile: 'local' | 'official' = 'local'): string {
   }))
   write(root, 'packages/client/probe/lib/index.js', 'export const probe = true\n')
   write(root, 'packages/client/probe/lib/client.js', 'export const client = true\n')
+  write(root, 'packages/bundle/angel-account/package.json', JSON.stringify({
+    name: '@deepseek-ai/dsh-angel-account', version: '1.2.3', private: true, files: ['lib'],
+  }))
+  write(root, 'packages/bundle/angel-account/lib/index.js', 'export const account = true\n')
   write(root, 'apps/web/dist/index.html', '<title>DSH Local Build</title>\n')
   writeClientBuildRecord(root, resolveClientBuildEnvironment(metadata, profile))
   return root
@@ -76,7 +80,7 @@ it('packs local client artifacts without a release publication record', async ()
   const root = fixture()
   const result = await pack(root)
   expect(result.code, result.output).toBe(0)
-  expect(readdirSync(join(root, 'packed'))).toEqual(['deepseek-ai-dsh-probe-1.2.3.tgz'])
+  expect(readdirSync(join(root, 'packed')).sort()).toEqual(['deepseek-ai-dsh-angel-account-1.2.3.tgz', 'deepseek-ai-dsh-probe-1.2.3.tgz'])
   expect(packedIdentity(join(root, 'packed/deepseek-ai-dsh-probe-1.2.3.tgz')))
     .toEqual({ name: '@deepseek-ai/dsh-probe', version: '1.2.3' })
   expect(existsSync(join(root, 'packed', PUBLISH_ORDER_FILE))).toBe(false)

@@ -212,6 +212,8 @@ interface AgentOptions {
   model?: string
   /** Adapter-owned reasoning effort for the selected provider/model route. */
   reasoningEffort?: ReasoningEffortId | undefined
+  /** Read the current managed route for a Session with no explicit model selection. */
+  managedModel?: () => Readonly<ModelSelection> | undefined
   /** Maximum output tokens for each conversation-model request. */
   maxTokens?: number
 }
@@ -219,14 +221,15 @@ interface AgentOptions {
 
 步骤准备在提示词组装前要求 `provider` 与 `model` 都存在。已弃用的 `agent/request` hook 可以更改请求控制参数，但必须保留该路由。显式 `reasoningEffort` 会为该路由的首次请求提供初始值；确切模型解析会校验该值，省略时则允许填入适配器默认值。提供 `maxTokens` 时，它必须是正安全整数，并限制每次对话模型请求的输出；省略时，系统会在写入请求 header 前填入确切模型的适配器默认值，否则提供方行为保持不变。agent 作用域的 `deployment:persona-prefix` 提示词段落可以遮蔽全局默认 persona。
 
-`AgentLoop` 在 `ctx.sessionProjections` 上注册 `modelSelection`，并通过每个 `agent.model` 实例提供选择操作。`model/selection` 记录完整选择，但不进入模型历史。匹配的请求头会清除 `pending`，最近请求仍保留为 `lastUsed`。适配器默认的推理强度会被省略，使后续请求重新解析默认值。只有尚未记录选择或请求时，`next` 才为 null，此时由 `AgentOptions` 提供路由。[Agent 模型 API](../../packages/core/agent/README.zh.md)说明选择优先级与恢复策略。
+`AgentLoop` 在 `ctx.sessionProjections` 上注册 `modelSelection`，并通过每个 `agent.model` 实例提供选择操作。`model/selection` 记录完整选择，但不进入模型历史。匹配的请求头会清除 `pending`，最近请求仍保留为 `lastUsed`。适配器默认的推理强度会被省略，使后续请求重新解析默认值。投影报告已记录的选择，不包含实时托管默认值。[Agent 模型 API](../../packages/core/agent/README.zh.md)说明选择优先级与恢复策略。
 
 ```ts type-equiv
 /** Agent-owned access to the model choice for future steps. */
 interface Model {
   /**
-   * Resolve the choice for the next step to begin preparation. Recorded choices
-   * take precedence over the last request and then the Agent's live options.
+   * Resolve the choice for the next step to begin preparation. An explicit
+   * selection protects the Session from managed defaults. Otherwise the managed
+   * route takes precedence over the last request and then the live options.
    * This read neither starts a step nor changes an already-prepared step.
    * @returns a detached choice, or undefined when no source names both provider and model.
    */
@@ -235,8 +238,8 @@ interface Model {
   /**
    * Replace the next step's complete selection. Omitted effort follows adapter
    * defaults without inheriting a previous effort or resolving defaults here.
-   * An equal recorded choice is a no-op; an options-only fallback is
-   * always recorded. Callers own model availability and capability validation.
+   * An equal choice is a no-op only after an explicit selection was recorded.
+   * Callers own model availability and capability validation.
    * The append uses the Session's existing persistence and failure guarantees.
    * @param selection - complete provider, model, and optional explicit effort.
    */
@@ -268,6 +271,8 @@ interface ModelSelectionProjectionState {
   readonly lastUsed: ModelSelection | null
   /** Later recorded selection not yet used by a matching model request. */
   readonly pending: ModelSelection | null
+  /** Whether the Session recorded a model choice independently of request history. */
+  readonly explicitlySelected: boolean
 }
 ```
 
@@ -276,8 +281,10 @@ interface ModelSelectionProjectionState {
 interface ModelSelectionProjection {
   /** Selection used by the latest recorded model request. */
   readonly lastUsed: ModelSelection | null
-  /** Selection the next model step uses; null while the Agent's initial options supply the route. */
+  /** Latest recorded selection or request route, before applying a managed default. */
   readonly next: ModelSelection | null
+  /** Whether a Session-local selection takes precedence over the managed default. */
+  readonly explicitlySelected?: boolean
 }
 ```
 

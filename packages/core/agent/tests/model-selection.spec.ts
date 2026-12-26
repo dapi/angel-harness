@@ -75,7 +75,8 @@ describe('Session model selection', () => {
     expect(h.current()).toBeUndefined()
     h.agent.options.model = 'a0'
     expect(h.current()).toEqual(INITIAL)
-    expect(h.ctx.sessionProjections.snapshot(h.session).values.modelSelection).toEqual({ lastUsed: null, next: null })
+    expect(h.ctx.sessionProjections.snapshot(h.session).values.modelSelection)
+      .toEqual({ lastUsed: null, next: null, explicitlySelected: false })
 
     h.record(INITIAL)
     expect(h.session.snapshotEvents()).toMatchObject([{ type: 'model/selection', data: INITIAL }])
@@ -109,7 +110,7 @@ describe('Session model selection', () => {
     const restoredModel = new AgentModel(() => projection.stateOf(restored), restored, {})
     expect(restoredModel.current()).toEqual(selected)
     h.header(selected)
-    expect(h.state()).toEqual({ lastUsed: selected, pending: null })
+    expect(h.state()).toEqual({ lastUsed: selected, pending: null, explicitlySelected: true })
     expect(h.current()).toEqual(selected)
     const state = h.state()
     h.header(selected)
@@ -121,9 +122,10 @@ describe('Session model selection', () => {
     const selected = { provider: 'beta', model: 'b1' }
     h.record(selected)
     h.header({ ...selected, reasoningEffort: brandString<ReasoningEffortId>('high') }, { reasoningEffort: true })
-    expect(h.state()).toEqual({ lastUsed: selected, pending: null })
+    expect(h.state()).toEqual({ lastUsed: selected, pending: null, explicitlySelected: true })
     expect(h.current()).toEqual(selected)
-    expect(h.ctx.sessionProjections.snapshot(h.session).values.modelSelection).toEqual({ lastUsed: selected, next: selected })
+    expect(h.ctx.sessionProjections.snapshot(h.session).values.modelSelection)
+      .toEqual({ lastUsed: selected, next: selected, explicitlySelected: true })
     h.header({ ...selected, reasoningEffort: brandString<ReasoningEffortId>('low') })
     expect(h.current()).toEqual({ ...selected, reasoningEffort: 'low' })
   })
@@ -146,6 +148,34 @@ describe('Session model selection', () => {
     expect(h.session.snapshotEvents()).toHaveLength(2)
     h.record(INITIAL)
     expect(h.session.snapshotEvents()).toHaveLength(2)
+  })
+
+  it('uses the managed default for empty and used implicit sessions without recording a choice', async () => {
+    let choice: ModelSelection | undefined
+    const h = await harness({ ...INITIAL, managedModel: () => choice })
+    choice = { provider: 'managed', model: 'sole' }
+    expect(h.current()).toEqual(choice)
+    expect(h.session.snapshotEvents()).toHaveLength(0)
+    h.header(INITIAL)
+    expect(h.current()).toEqual(choice)
+    expect(h.session.snapshotEvents()).toHaveLength(1)
+    choice = undefined
+    expect(h.current()).toEqual(INITIAL)
+  })
+
+  it('retains a choice equal to request history after replay and later managed changes', async () => {
+    const h = await harness()
+    h.header(INITIAL)
+    h.record(INITIAL)
+    h.header(INITIAL)
+    const restored = Session.create(brandString<SessionId>('restored-explicit'), h.session.snapshotEvents())
+    const projection = await h.ctx.sessionProjections.register(modelSelectionProjectionDefinition)
+    const readState = () => projection.stateOf(restored)
+    const model = new AgentModel(readState, restored, {
+      managedModel: () => ({ provider: 'managed', model: 'sole' }),
+    })
+    expect(readState()).toEqual({ lastUsed: INITIAL, pending: null, explicitlySelected: true })
+    expect(model.current()).toEqual(INITIAL)
   })
 })
 

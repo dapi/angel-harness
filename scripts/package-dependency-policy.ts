@@ -76,6 +76,9 @@ const SAFE_HOST_DEPENDENCY_EXPORTS = {
 
 /** Runtime exports that require every consumer to resolve the provider's shared peer instance. */
 const PEER_REQUIRED_HOST_EXPORTS = {
+  // Account providers share the installed adapter implementation and model error identities.
+  '@deepseek-ai/dsh-llm': ['LlmAdapter', 'LlmError'],
+  '@deepseek-ai/dsh-llm-pi-ai': ['PiAiAdapter', 'resolveProfiles'],
   // Agent notifications must use the installed Agent and scope dispatch implementation.
   '@deepseek-ai/dsh-agent': ['emitAgentEvent'],
   // Profile settings must match the installed Node provider's configuration schema.

@@ -1,0 +1,7 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": { "rootDir": "src", "outDir": "lib/types", "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo" },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/client"],
+  "references": [{ "path": "../../../vendor/cordis" }, { "path": "../../../vendor/schemastery" }, { "path": "../../llm/llm" }, { "path": "../../llm/llm-pi-ai" }, { "path": "../../typert/protocol" }, { "path": "../../typert/registry" }, { "path": "../../core/agent-default-model" }, { "path": "../../util/error" }, { "path": "../../../native/system/packages/entry" }]
+}

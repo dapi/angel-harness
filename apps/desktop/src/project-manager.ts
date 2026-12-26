@@ -22,13 +22,19 @@ import {
 import type { DesktopPaths } from './paths.ts'
 import type { DesktopRelease } from './release.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
-import { initProfile, removeLinkProjections, sanitizeProfile } from '@deepseek-ai/dsh-app-boot'
+import { initProfile, readProfileManifest, removeLinkProjections, sanitizeProfile, writeProfileManifest } from '@deepseek-ai/dsh-app-boot'
 import { PROFILE_TEMPLATES, type ProfileTemplate } from '@deepseek-ai/dsh-official-bundles'
 
 const PROJECT_NAME = '@deepseek-ai/dsh-desktop-runtime'
 const DSH_PACKAGE = '@deepseek-ai/dsh'
 const CORE_BUILD_PACKAGE = '@deepseek-ai/dsh-subprocess-local'
-const WEB_PROFILE = PROFILE_TEMPLATES.web as ProfileTemplate
+const ANGEL_ACCOUNT_PACKAGE = '@deepseek-ai/dsh-angel-account'
+const BASE_WEB_PROFILE = PROFILE_TEMPLATES.web
+if (!BASE_WEB_PROFILE) throw new Error('Desktop Web profile template is missing')
+const WEB_PROFILE: ProfileTemplate = {
+  ...BASE_WEB_PROFILE,
+  bundles: [...BASE_WEB_PROFILE.bundles, ANGEL_ACCOUNT_PACKAGE],
+}
 const WORKSPACE_SETTINGS = 'nodeLinker: hoisted\nautoInstallPeers: false\n'
 function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value, undefined, 2)}\n`, { mode: 0o600 })
@@ -56,6 +62,19 @@ function migrateProfileSettings(projectDir: string): void {
   }
 }
 
+function migrateManagedAngelAccount(projectDir: string): void {
+  const manifest = readProfileManifest('dsh', projectDir)
+  if ('dshDesktopManagedAccount' in manifest && manifest.dshDesktopManagedAccount === true) return
+  const bundles = manifest.dsh?.profile?.bundles ?? []
+  // A dependency without a selected layer is an explicit opt-out for a profile-owned copy.
+  const select = !bundles.includes(ANGEL_ACCOUNT_PACKAGE) && !Object.hasOwn(manifest.dependencies ?? {}, ANGEL_ACCOUNT_PACKAGE)
+  const managed = { ...manifest, dshDesktopManagedAccount: true }
+  writeProfileManifest(projectDir, select ? {
+    ...managed,
+    dsh: { ...manifest.dsh, profile: { ...manifest.dsh?.profile, bundles: [...bundles, ANGEL_ACCOUNT_PACKAGE] } },
+  } : managed)
+}
+
 /** Initializes the Desktop profile and disables third-party bundles during recovery. */
 export class DesktopProjectManager {
   /**
@@ -78,13 +97,18 @@ export class DesktopProjectManager {
 
   /**
    * Load application metadata and prepare the external plugin profile without installing packages.
+   * @param managedAngelAccount - Enroll a packaged Apple Silicon profile in the bundled account layer once.
    */
-  async applyRelease(): Promise<void> {
+  async applyRelease(managedAngelAccount = false): Promise<void> {
     await this.withLock(() => {
       // Validation only: an unreadable or mismatched runtime descriptor stops preparation before the Host starts.
-      readDesktopRuntime(this.runtime.dsh)
+      const runtime = readDesktopRuntime(this.runtime.dsh)
+      if (managedAngelAccount && !runtime.sharedPackages.some(pkg => pkg.name === ANGEL_ACCOUNT_PACKAGE)) {
+        throw new Error('desktop runtime: missing bundled Angel Gateway account; reinstall Angel')
+      }
       migrateProfileSettings(this.paths.profile)
       createPluginProfile(this.paths.profile)
+      if (managedAngelAccount) migrateManagedAngelAccount(this.paths.profile)
       removeLinkProjections(this.paths.profile)
     })
   }

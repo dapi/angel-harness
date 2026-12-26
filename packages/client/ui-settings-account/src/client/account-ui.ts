@@ -1,5 +1,20 @@
 /** Account state and presentation extension points shared with client plugins. */
 import type { AccountClientMetadata, AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+
+/** Localized footer action and the current state of its sign-in operation. */
+export interface PrimaryAccountAction {
+  readonly label: string
+  readonly kind: 'sign-in' | 'pending' | 'settings'
+}
+
+/** One profile-owned alternative to the footer's built-in DeepSeek sign-in. */
+export interface PrimaryAccountSignIn {
+  readonly state: HostObservable<PrimaryAccountAction>
+  readonly sectionId: string
+  /** @returns Whether the sign-in flow could be opened. */
+  signIn(): Promise<boolean>
+}
 
 /** Latest account-stream availability, without notification state. */
 export interface AccountUiState {
@@ -18,6 +33,12 @@ export interface AccountUi {
    * @returns this client's version, language, and timezone.
    */
   clientMetadata(locale: string): AccountClientMetadata
+  /**
+   * Replace the footer sign-in action for the lifetime of one Client plugin.
+   * @param contribution - The profile's primary sign-in and observable state.
+   * @returns A disposer that restores the built-in action.
+   */
+  registerPrimarySignIn(contribution: PrimaryAccountSignIn): () => void
 }
 
 /** Account presentation facts supplied to its notification extension. */

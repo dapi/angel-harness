@@ -224,6 +224,38 @@ it.each([en, zh])('offers settings, contact and sign-in from the signed-out acco
   expect(operations.contactUs).toHaveBeenCalledOnce()
 })
 
+it('uses the primary account sign-in and keeps a separate DeepSeek sign-out', async () => {
+  const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+  const operations = operationsOf({ status: 'signed-out', attempt: null })
+  const signIn = vi.fn(async () => true)
+  const openSettings = vi.fn()
+  const start = vi.fn(async () => {})
+  const state = { kind: 'sign-in', label: 'Sign in to Angel' } as const
+  const contribution = { signIn, sectionId: 'angel-account', state: { getSnapshot: () => state, subscribe: () => () => {} } }
+  const props: AccountMenuProps = {
+    ...({} as GlobalStandardProps), ...operations, start, openSettings, wide: true, settingsOpen: false,
+    useAccount: select => select(operations.hooks.account.getSnapshot()), useTheme: select => select(operations.hooks.theme.getSnapshot()),
+    openOnboarding: () => {}, t: key => key in en ? en[key as AccountKey] : key,
+    primarySignIn: () => contribution, usePrimaryAccountAction: select => select(state),
+  }
+  const view = render(<AccountMenu {...props} />)
+  const openMenu = () => fireEvent.click(screen.getByRole('button', { name: en.menu }))
+  openMenu()
+  expect(screen.queryByRole('menuitem', { name: en.signIn })).toBeNull()
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: state.label })) })
+  expect(signIn).toHaveBeenCalledOnce()
+  expect(start).not.toHaveBeenCalled()
+  const deepSeek = operationsOf({ status: 'credential-stored', attempt: null })
+  const settings = { kind: 'settings', label: 'Angel account' } as const
+  view.rerender(<AccountMenu {...props} useAccount={select => select(deepSeek.hooks.account.getSnapshot())}
+    primarySignIn={() => ({ ...contribution, state: { ...contribution.state, getSnapshot: () => settings } })}
+    usePrimaryAccountAction={select => select(settings)} />)
+  openMenu()
+  expect(screen.getByRole('menuitem', { name: en.signOutDeepSeek })).toBeDefined()
+  fireEvent.click(screen.getByRole('menuitem', { name: settings.label }))
+  expect(openSettings).toHaveBeenCalledWith('angel-account')
+})
+
 it.each([true, false])('keeps the account inset local through sign-in changes with wide=%s', async (wide) => {
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
   let operations = operationsOf({ status: 'signed-out', attempt: null })

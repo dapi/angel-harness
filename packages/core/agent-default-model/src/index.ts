@@ -48,6 +48,7 @@ function selection(settings: { provider: string; model: string; reasoningEffort?
  */
 export class AgentDefaultModelConfig extends Service {
   private saves: Promise<void> = Promise.resolve()
+  private managed?: { read: () => ModelSelection | undefined }
 
   static Config = z.object({
     provider: z.string().required().volatile(),
@@ -66,11 +67,39 @@ export class AgentDefaultModelConfig extends Service {
    * @returns a detached provider, model, and optional reasoning selection.
    */
   currentSelection(): ModelSelection {
+    return this.managedSelection() ?? this.configuredSelection()
+  }
+
+  /**
+   * Read the saved default independently of managed contributions.
+   * @returns The configured model selection.
+   */
+  configuredSelection(): ModelSelection {
     const reasoningEffort = this.config.reasoningEffort.get()
     return selection({
       provider: this.config.provider.get(), model: this.config.model.get(),
       ...reasoningEffort === undefined ? {} : { reasoningEffort },
     })
+  }
+
+  /**
+   * Supply a profile-owned default without changing the user's saved configuration.
+   * @param read - Synchronous read of the live managed default, absent when not active.
+   * @returns A disposer that withdraws this contribution.
+   */
+  registerManagedSelection(read: () => ModelSelection | undefined): () => void {
+    if (this.managed !== undefined) throw new Error('A managed default model is already registered')
+    const registration = { read }
+    this.managed = registration
+    return () => { if (this.managed === registration) delete this.managed }
+  }
+
+  /**
+   * Read the active profile contribution.
+   * @returns The managed choice, if any.
+   */
+  managedSelection(): ModelSelection | undefined {
+    return this.managed?.read()
   }
 
   /**

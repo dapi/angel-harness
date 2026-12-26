@@ -60,6 +60,8 @@ const harness = await vi.hoisted(async () => {
   let quitCompleted = deferred()
   let policyBlocked = deferred()
   let embeddedPolicy: unknown
+  let angelReturnTarget: unknown
+  let angelManagedAccountTarget: unknown
   let closeWindowsOnQuit = false
   let updateState: DesktopUpdateState = { phase: 'idle' }
   let platformDisposeDeferred: ReturnType<typeof deferred> | undefined
@@ -183,16 +185,18 @@ const harness = await vi.hoisted(async () => {
   const app = Object.assign(new EventEmitter(), {
     isPackaged: true,
     name: 'Desktop test',
-    whenReady: () => Promise.resolve(),
+    whenReady: vi.fn(() => Promise.resolve()),
     getLocale: (): string => 'en-US',
     getPreferredSystemLanguages: () => ['en-US'],
     getVersion: () => '1.0.0',
     getAppPath: (): string => 'desktop-test-app',
     setAppLogsPath: vi.fn(),
     getPath: vi.fn<(name: string) => string>(),
+    setName: vi.fn(),
     setAboutPanelOptions: vi.fn<(options: Electron.AboutPanelOptionsOptions) => void>(),
     requestSingleInstanceLock: () => true,
     setAsDefaultProtocolClient: vi.fn(),
+    getApplicationInfoForProtocol: vi.fn<(url: string) => Promise<{ path: string }>>(),
     exit: vi.fn(),
     relaunch: vi.fn(),
     focus: vi.fn(),
@@ -266,6 +270,10 @@ const harness = await vi.hoisted(async () => {
     get policyBlocked() { return policyBlocked },
     get embeddedPolicy() { return embeddedPolicy },
     set embeddedPolicy(value: unknown) { embeddedPolicy = value },
+    get angelReturnTarget() { return angelReturnTarget },
+    set angelReturnTarget(value: unknown) { angelReturnTarget = value },
+    get angelManagedAccountTarget() { return angelManagedAccountTarget },
+    set angelManagedAccountTarget(value: unknown) { angelManagedAccountTarget = value },
     nextNavigation() { navigated = deferred(); return navigated.promise },
     nextHostStart() { hostStarted = deferred(); return hostStarted.promise },
     deferPlatformDispose() { platformDisposeDeferred = deferred(); return platformDisposeDeferred },
@@ -298,6 +306,9 @@ const harness = await vi.hoisted(async () => {
       navigated = deferred(); dialogShown = deferred(); quitCompleted = deferred()
       policyBlocked = deferred()
       embeddedPolicy = undefined
+      angelReturnTarget = undefined
+      angelManagedAccountTarget = undefined
+      app.getApplicationInfoForProtocol.mockReset()
       fileDrag.install.mockReset()
       fileDrag.dispose.mockReset().mockResolvedValue(undefined)
       platformDisposeDeferred = undefined
@@ -349,7 +360,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const original = await importOriginal<typeof import('node:fs/promises')>()
   return { ...original, readFile: vi.fn((path: Parameters<typeof original.readFile>[0], encoding?: 'utf8') => {
     if (path === join('desktop-test-app', 'package.json')) {
-      return Promise.resolve(JSON.stringify({ dshDesktopAppId: 'com.deepseek.dsh', dshMandatoryUpdatePolicy: harness.embeddedPolicy }))
+      return Promise.resolve(JSON.stringify({ dshDesktopAppId: 'com.deepseek.dsh', dshMandatoryUpdatePolicy: harness.embeddedPolicy,
+        dshAngelReturnQualifiedTarget: harness.angelReturnTarget, dshAngelManagedAccountTarget: harness.angelManagedAccountTarget }))
     }
     return encoding === undefined ? original.readFile(path) : original.readFile(path, encoding)
   }) }
@@ -487,6 +499,7 @@ beforeEach(() => {
   vi.stubGlobal('process', { ...process, platform: 'win32', arch: 'x64', resourcesPath: 'desktop-test-resources' })
   vi.stubEnv('DSH_DESKTOP_HOST_INSPECT_PORT', undefined)
   vi.stubEnv('DSH_DESKTOP_DEV_PROJECT_DIR', undefined)
+  vi.stubEnv('DSH_DESKTOP_DEV_APP', undefined)
   vi.stubEnv('DSH_DESKTOP_MANDATORY_UPDATE_CONFIG', undefined)
   vi.stubEnv('DSH_DESKTOP_UPDATE_JOURNAL_DIR', undefined)
   vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3')
@@ -509,6 +522,92 @@ afterEach(async () => {
 })
 
 describe('desktop main startup', () => {
+  it('defers a packaged macOS browser return delivered before ready and focuses the existing minimized window later', async () => {
+    vi.stubGlobal('process', { ...process, platform: 'darwin' })
+    const ready = Promise.withResolvers<undefined>()
+    harness.app.whenReady.mockReturnValueOnce(ready.promise)
+    await import('../src/main.ts')
+    const event = { preventDefault: vi.fn() }
+    try {
+      expect(harness.app.emit('open-url', event, 'angel://open/')).toBe(true)
+      expect(event.preventDefault).toHaveBeenCalledOnce()
+      expect(harness.windows).toHaveLength(0)
+      expect(harness.app.focus).not.toHaveBeenCalled()
+    } finally { ready.resolve(undefined) }
+    await readyWorkspace()
+    const window = harness.windows[0]!
+    expect(window.focus).toHaveBeenCalledOnce()
+    expect(harness.app.focus).toHaveBeenCalledExactlyOnceWith({ steal: true })
+
+    window.minimized = true
+    for (const url of ['angel://open?auth=fake', 'angel://open/#fragment', 'angel://command', 'angel://open/settings']) {
+      harness.app.emit('open-url', event, url)
+    }
+    expect(window.focus).toHaveBeenCalledOnce()
+    expect(window.restore).not.toHaveBeenCalled()
+    harness.app.emit('open-url', event, 'angel://open')
+    expect(window.restore).toHaveBeenCalledOnce()
+    expect(window.focus).toHaveBeenCalledTimes(2)
+    expect(harness.windows).toEqual([window])
+    expect(window.urls).toEqual(['dsh-app://app/'])
+  })
+
+  it('keeps development Desktop off the production scheme', async () => {
+    vi.stubGlobal('process', { ...process, platform: 'darwin' })
+    vi.stubEnv('DSH_DESKTOP_DEV_APP', '1')
+    vi.stubEnv('DSH_DESKTOP_ANGEL_RETURN_QUALIFIED', '1')
+    harness.app.isPackaged = false
+    harness.angelReturnTarget = `mac-${process.arch}`
+    await readyWorkspace()
+    expect(harness.app.setAsDefaultProtocolClient).not.toHaveBeenCalled()
+    expect(harness.app.listenerCount('open-url')).toBe(0)
+    await expect(invoke(DESKTOP_IPC.angelReturnAvailable, 'app')).resolves.toBe(false)
+    expect(harness.app.getApplicationInfoForProtocol).not.toHaveBeenCalled()
+  })
+
+  it('keeps Windows second-instance focus independent of argv', async () => {
+    await readyWorkspace()
+    const window = harness.windows[0]!
+    window.minimized = true
+    harness.app.emit('second-instance', {}, ['angel.exe', 'angel://open'])
+    harness.app.emit('second-instance', {}, ['angel.exe'])
+    expect(window.restore).toHaveBeenCalledTimes(2)
+    expect(window.focus).toHaveBeenCalledTimes(2)
+    expect(harness.windows).toEqual([window])
+    expect(window.urls).toEqual(['dsh-app://app/'])
+  })
+
+  it.each(['darwin', 'win32'] as const)('reports only OS-selected, qualified %s packages to the product main frame', async (platform) => {
+    const handler = join(harness.app.getPath('userData'), platform === 'darwin' ? 'Angel.app' : 'Angel.exe')
+    const execPath = platform === 'darwin' ? join(handler, 'Contents', 'MacOS', 'Angel') : handler
+    if (platform === 'darwin') mkdirSync(handler)
+    else writeFileSync(handler, '')
+    vi.stubGlobal('process', { ...process, platform, execPath, arch: 'x64' })
+    harness.angelReturnTarget = platform === 'darwin' ? 'mac-x64' : 'win-x64'
+    harness.app.getApplicationInfoForProtocol.mockResolvedValue({ path: handler })
+    await readyWorkspace()
+    await expect(invoke(DESKTOP_IPC.angelReturnAvailable, 'app')).resolves.toBe(true)
+    expect(harness.app.getApplicationInfoForProtocol).toHaveBeenCalledExactlyOnceWith('angel://open')
+
+    harness.app.getApplicationInfoForProtocol.mockResolvedValueOnce({ path: harness.app.getPath('userData') })
+    await expect(invoke(DESKTOP_IPC.angelReturnAvailable, 'app')).resolves.toBe(false)
+    harness.app.getApplicationInfoForProtocol.mockRejectedValueOnce(new Error('no default handler'))
+    await expect(invoke(DESKTOP_IPC.angelReturnAvailable, 'app')).resolves.toBe(false)
+    await expect(invoke(DESKTOP_IPC.angelReturnAvailable, 'shell')).rejects.toThrow('unowned renderer')
+    const sender = harness.windows[0]!.webContents
+    const handlerIpc = harness.handlers.get(DESKTOP_IPC.angelReturnAvailable)!
+    await expect(handlerIpc({ sender, senderFrame: { url: sender.mainFrame.url } })).rejects.toThrow('unowned renderer')
+    expect(harness.app.getApplicationInfoForProtocol).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([undefined, 'mac-x64', true])('leaves an unqualified Windows package manual (qualification=%s)', async (marker) => {
+    vi.stubEnv('DSH_DESKTOP_ANGEL_RETURN_QUALIFIED', '1')
+    harness.angelReturnTarget = marker
+    await readyWorkspace()
+    await expect(invoke(DESKTOP_IPC.angelReturnAvailable, 'app')).resolves.toBe(false)
+    expect(harness.app.getApplicationInfoForProtocol).not.toHaveBeenCalled()
+  })
+
   it.each([true, false])('selects the package manager before Host startup (packaged=%s)', async (packaged) => {
     harness.app.isPackaged = packaged
     await readyForUpdate()
@@ -3099,6 +3198,49 @@ describe('desktop main startup', () => {
     harness.hosts[0]!.ready.resolve()
     await harness.navigated.promise
     expect(harness.dialog.showErrorBox).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['darwin', 'arm64', true, 'mac-arm64', undefined, true],
+    ['darwin', 'arm64', true, undefined, undefined, false],
+    ['darwin', 'arm64', true, 'mac-arm64', '1', false],
+    ['darwin', 'arm64', false, 'mac-arm64', undefined, false],
+    ['darwin', 'x64', true, 'mac-arm64', undefined, false],
+    ['win32', 'x64', true, 'mac-arm64', undefined, false],
+  ] as const)('scopes managed Angel to %s/%s, package=%s, target=%s, dev=%s', async (platform, arch, packaged, target, dev, managed) => {
+    vi.stubGlobal('process', { ...process, platform, arch })
+    vi.stubEnv('DSH_DESKTOP_DEV_APP', dev)
+    vi.stubEnv('ANGEL_CALLBACK_PORT', undefined)
+    vi.stubEnv('ANGEL_DESKTOP_MANAGED_ACCOUNT', '1')
+    vi.stubEnv('ANGEL_DESKTOP_CALLBACK_PORT', '33931')
+    harness.app.isPackaged = packaged
+    harness.angelManagedAccountTarget = target
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    harness.hosts[0]!.ready.resolve()
+    await harness.navigated.promise
+
+    expect(harness.applyRelease).toHaveBeenCalledExactlyOnceWith(managed)
+    expect(harness.hosts[0]!.environment).toMatchObject({ ANGEL_DESKTOP_MANAGED_ACCOUNT: managed ? '1' : '0',
+      ANGEL_DESKTOP_CALLBACK_PORT: managed ? '5531' : '' })
+    expect(harness.hosts[0]!.environment?.ANGEL_CALLBACK_PORT).toBeUndefined()
+    expect(process.env.ANGEL_DESKTOP_CALLBACK_PORT).toBe('33931')
+  })
+
+  it('preserves the explicit Angel callback and lab environment inherited by the Host', async () => {
+    vi.stubGlobal('process', { ...process, platform: 'darwin', arch: 'arm64' })
+    vi.stubEnv('ANGEL_CALLBACK_PORT', '0')
+    vi.stubEnv('ANGEL_ALLOW_LOOPBACK_HTTP', '1')
+    harness.angelManagedAccountTarget = 'mac-arm64'
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    harness.hosts[0]!.ready.resolve()
+    await harness.navigated.promise
+    expect(harness.hosts[0]!.environment).toMatchObject({ ANGEL_CALLBACK_PORT: '0', ANGEL_ALLOW_LOOPBACK_HTTP: '1' })
   })
 
   it('fails an unpackaged launch that receives no primary runtime directory', async () => {

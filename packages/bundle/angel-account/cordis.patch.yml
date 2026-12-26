@@ -1,0 +1,18 @@
+# Angel profile layer. Production addresses are fixed defaults; lab overrides stay explicit.
+- insert:
+    - id: angel-account
+      name: '@deepseek-ai/dsh-angel-account'
+      disabled: !!js "!process.env.ANGEL_CALLBACK_PORT && !(process.env.ANGEL_DESKTOP_MANAGED_ACCOUNT === '1' && process.env.ANGEL_DESKTOP_CALLBACK_PORT)"
+      config:
+        issuer: !!js "process.env.ANGEL_ISSUER || 'https://auth.angelagency.ru/realms/angelagency'"
+        clientId: !!js "process.env.ANGEL_CLIENT_ID || 'angel-desktop'"
+        gatewayOrigin: !!js "process.env.ANGEL_GATEWAY_ORIGIN || 'https://api.angelagency.ru'"
+        inferenceOrigin: !!js "process.env.ANGEL_INFERENCE_ORIGIN || 'https://gateway.angelagency.ru'"
+        credentialStore: !!js "process.env.ANGEL_DESKTOP_MANAGED_ACCOUNT === '1' && !['ANGEL_CALLBACK_PORT','ANGEL_ALLOW_LOOPBACK_HTTP','ANGEL_ISSUER','ANGEL_CLIENT_ID','ANGEL_GATEWAY_ORIGIN','ANGEL_INFERENCE_ORIGIN','ANGEL_PASS_ENTRY'].some(name => process.env[name] !== undefined) ? 'keychain' : 'pass'"
+        passEntry: !!js "process.env.ANGEL_PASS_ENTRY"
+        privateRuntimeDir: !!js "process.env.ANGEL_RUNTIME_DIR || ''"
+        callbackPort: !!js "Number(process.env.ANGEL_CALLBACK_PORT || (process.env.ANGEL_DESKTOP_MANAGED_ACCOUNT === '1' && process.env.ANGEL_DESKTOP_CALLBACK_PORT) || 0)"
+        allowLoopbackHttp: !!js "process.env.ANGEL_ALLOW_LOOPBACK_HTTP === '1'"
+        oidcExtraScopes: !!js "process.env.ANGEL_OIDC_EXTRA_SCOPES || ''"
+        contextWindow: !!js "Number(process.env.ANGEL_CONTEXT_WINDOW || 128000)"
+        maxOutputTokens: !!js "Number(process.env.ANGEL_MAX_OUTPUT_TOKENS || 1024)"

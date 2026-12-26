@@ -36,7 +36,33 @@ it.each(['arm64', 'x64'] as const)('embeds stable in a prerelease macOS %s packa
     APPLE_KEYCHAIN_PROFILE: 'channel-test',
   }, 'darwin', arch)
   expect(config.extraMetadata).toMatchObject({ version, dshDesktopUpdateChannel: 'stable' })
+  if (arch === 'arm64') expect(config.extraMetadata).toMatchObject({ dshAngelReturnQualifiedTarget: 'mac-arm64', dshAngelManagedAccountTarget: 'mac-arm64' })
+  else {
+    expect(config.extraMetadata).not.toHaveProperty('dshAngelReturnQualifiedTarget')
+    expect(config.extraMetadata).not.toHaveProperty('dshAngelManagedAccountTarget')
+  }
   expect(config.publish).toEqual([{ provider: 'generic', url: `https://download.deepseek.com/dsh-desk/feeds/mac-${arch}/`, channel: 'stable' }])
+})
+
+it('enables browser return only for the verified Apple Silicon target unless disabled', () => {
+  const env = {
+    DSH_DESKTOP_APP_ID: 'com.example.channel-test',
+    DSH_DESKTOP_TARGET_PLATFORM: 'darwin',
+    DSH_DESKTOP_TARGET_ARCH: 'arm64',
+    DSH_DESKTOP_AUTO_UPDATE_ENV: 'production',
+    DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN: 'https://policy.example.com',
+    DSH_DESKTOP_MACOS_SIGNING_IDENTITY: 'Example Company (TEAMID1234)',
+    DSH_DESKTOP_MACOS_TEAM_ID: 'TEAMID1234',
+    APPLE_KEYCHAIN_PROFILE: 'channel-test',
+  }
+  expect(createElectronBuilderConfig(env, 'darwin', 'x64').extraMetadata.dshAngelReturnQualifiedTarget).toBe('mac-arm64')
+  expect(createElectronBuilderConfig({ ...env, DSH_DESKTOP_UNSIGNED: '1' }, 'darwin', 'x64').extraMetadata.dshAngelReturnQualifiedTarget).toBe('mac-arm64')
+  const unsigned = createElectronBuilderConfig({ ...env, DSH_DESKTOP_UNSIGNED: '1', DSH_DESKTOP_ANGEL_RETURN_QUALIFIED: '0' }, 'darwin', 'x64')
+  expect(unsigned.extraMetadata.dshAngelManagedAccountTarget).toBe('mac-arm64')
+  expect(unsigned.asarUnpack).toContain('**/*.{node,dylib,dll,so,exe}')
+  expect(createElectronBuilderConfig({ ...env, DSH_DESKTOP_ANGEL_RETURN_QUALIFIED: '0' }, 'darwin', 'x64').extraMetadata).not.toHaveProperty('dshAngelReturnQualifiedTarget')
+  expect(createElectronBuilderConfig({ ...env, DSH_DESKTOP_TARGET_ARCH: 'x64', DSH_DESKTOP_ANGEL_RETURN_QUALIFIED: '1' }, 'darwin', 'arm64').extraMetadata).not.toHaveProperty('dshAngelReturnQualifiedTarget')
+  expect(() => createElectronBuilderConfig({ ...env, DSH_DESKTOP_ANGEL_RETURN_QUALIFIED: 'true' }, 'darwin', 'x64')).toThrow('must be 0 or 1')
 })
 
 it('accepts a stable prerelease in an unsigned Windows x64 configuration', () => {
@@ -49,10 +75,11 @@ it('accepts a stable prerelease in an unsigned Windows x64 configuration', () =>
     DSH_DESKTOP_BUILD_VERSION: version,
     DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN: 'https://policy.example.com',
     DSH_DESKTOP_UNSIGNED: '1',
+    DSH_DESKTOP_ANGEL_RETURN_QUALIFIED: '1',
   }, 'win32', 'x64')
-  expect(config.extraMetadata).toMatchObject({
-    version,
-    dshBuildTime: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
-  })
+  expect(config.extraMetadata).toMatchObject({ version })
+  expect(config.extraMetadata).not.toHaveProperty('dshAngelReturnQualifiedTarget')
+  expect(config.extraMetadata).not.toHaveProperty('dshAngelManagedAccountTarget')
+  expect(config.extraMetadata.dshBuildTime).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
   expect(config.publish).toBeNull()
 })

@@ -7,8 +7,8 @@ import { DesktopUpdateSettings } from './update-settings.ts'
 import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
-import { access, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { access, readFile, realpath, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import {
@@ -78,6 +78,12 @@ process.env.DSH_HOME ??= join(homedir(), '.angel')
 app.setName('Angel')
 
 let focusPrimaryWindow = (): void => {}
+const angelProtocol = 'angel'
+const angelReturnUrl = `${angelProtocol}://open`
+const handlesAngelProtocol = app.isPackaged && process.env.DSH_DESKTOP_DEV_APP !== '1'
+  && (process.platform === 'darwin' || process.platform === 'win32')
+let pendingAngelReturnFocus = false
+let requestAngelReturnFocus = (): void => { pendingAngelReturnFocus = true }
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
 let shuttingDown = false
 /**
@@ -475,6 +481,9 @@ async function main(): Promise<void> {
     finally { ordinaryDialogs.delete(controller) }
   }
   const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
+  const managedAngelAccount = app.isPackaged && process.platform === 'darwin' && process.arch === 'arm64'
+    && process.env.DSH_DESKTOP_DEV_APP !== '1' && typeof manifest === 'object' && manifest !== null
+    && 'dshAngelManagedAccountTarget' in manifest && manifest.dshAngelManagedAccountTarget === 'mac-arm64'
   const buildTime = typeof manifest === 'object' && manifest !== null && 'dshBuildTime' in manifest
     && typeof manifest.dshBuildTime === 'string' ? manifest.dshBuildTime : undefined
   const buildDate = buildTime === undefined ? undefined : new Date(buildTime)
@@ -544,8 +553,12 @@ async function main(): Promise<void> {
     owner => isMandatory() || updateOverlays.input(owner).blocked)
   const backend = new DesktopBackendController((onFailure) => {
     const hostInspectPort = developmentHostInspectPort(development)
+    const environment = { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion(),
+      ANGEL_DESKTOP_MANAGED_ACCOUNT: managedAngelAccount ? '1' : '0',
+      ANGEL_DESKTOP_CALLBACK_PORT: managedAngelAccount ? '5531' : '',
+    }
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject,
-      hostInspectPort, { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() }, onFailure,
+      hostInspectPort, environment, onFailure,
       primaryRuntime,
       resources, (next) => { platformView.setSession(next) }, (record) => {
         operationJournal ??= new OperationJournal(join(app.getPath('userData'), 'plugin-operations'), {
@@ -698,7 +711,7 @@ async function main(): Promise<void> {
     startup ??= (async () => {
       await navigateMain(applicationUrl)
       await backend.start(async () => {
-        await Promise.all([manager.applyRelease(), prepareHostEnvironment()])
+        await Promise.all([manager.applyRelease(managedAngelAccount), prepareHostEnvironment()])
       })
       if (backend.host !== undefined) await openInitialWindow()
       if (backend.host !== undefined) updateJournal?.action('workspace-ready')
@@ -848,6 +861,22 @@ async function main(): Promise<void> {
     }
     if (typeof message !== 'string') throw new Error('dsh desktop: startup failure must be text')
     reportFatal(new Error(message), 'web-boot')
+  })
+
+  ipcMain.handle(DESKTOP_IPC.angelReturnAvailable, async (event) => {
+    assertProductSender(event)
+    if (!handlesAngelProtocol || typeof manifest !== 'object' || manifest === null || !('dshAngelReturnQualifiedTarget' in manifest)) return false
+    const { platform, arch } = process
+    if (!(platform === 'darwin' && (arch === 'arm64' || arch === 'x64') || platform === 'win32' && arch === 'x64')) return false
+    if (manifest.dshAngelReturnQualifiedTarget !== `${platform === 'darwin' ? 'mac' : 'win'}-${arch}`) return false
+    try {
+      // A different macOS bundle can share our bundle identifier. Check the actual OS-selected path.
+      const executable = platform === 'darwin' ? resolve(process.execPath, '../../..') : process.execPath
+      const handler = await app.getApplicationInfoForProtocol(angelReturnUrl)
+      return await realpath(handler.path) === await realpath(executable)
+    } catch (_unverifiableHandler) {
+      return false
+    }
   })
 
   ipcMain.handle(DESKTOP_IPC.browserAcquire, (event, workspace: unknown) => {
@@ -1402,6 +1431,7 @@ async function main(): Promise<void> {
       window.webContents.send(DESKTOP_IPC.enterWorkspace)
     }
     welcomeWindow = undefined
+    if (pendingAngelReturnFocus) requestAngelReturnFocus()
     if (raiseAfterUpdate) {
       raiseAfterUpdate = false
       window.moveTop()
@@ -1469,7 +1499,10 @@ async function main(): Promise<void> {
         else app.quit()
       })
       if (isQuitting() || recovery.active || enteredWorkspace) window.close()
-      else mainWindow?.hide()
+      else {
+        mainWindow?.hide()
+        if (pendingAngelReturnFocus) requestAngelReturnFocus()
+      }
     })().finally(() => { openingWelcome = undefined })
     return openingWelcome
   }
@@ -1502,11 +1535,26 @@ async function main(): Promise<void> {
     window.focus()
   }
 
-  if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') app.setAsDefaultProtocolClient('angel')
-  app.on('open-url', (event, url) => {
-    event.preventDefault()
-    if (url === 'angel://open' || url === 'angel://open/') focusPrimaryWindow()
-  })
+  requestAngelReturnFocus = () => {
+    if (shuttingDown || quitting || recovery.active || shellInstallerOwnsQuit) return
+    if (!isMandatory()) {
+      const window = currentDialogWindow()
+      if (window === undefined || window.isDestroyed()) {
+        pendingAngelReturnFocus = true
+        focusPrimaryWindow()
+        return
+      }
+      // Don't reveal the hidden startup workspace before its document is ready.
+      if (window === mainWindow && !enteredWorkspace) {
+        pendingAngelReturnFocus = true
+        return
+      }
+    }
+    pendingAngelReturnFocus = false
+    focusPrimaryWindow()
+    app.focus({ steal: true })
+  }
+  if (handlesAngelProtocol) app.setAsDefaultProtocolClient(angelProtocol)
 
   app.on('activate', (_event, hasVisibleWindows) => {
     if (!hasVisibleWindows) focusPrimaryWindow()
@@ -1622,6 +1670,14 @@ async function main(): Promise<void> {
 }
 
 const ownsDesktopInstance = claimDesktopSingleInstance(app, () => { focusPrimaryWindow() })
+
+// Launch Services can deliver a cold-start URL before Electron is ready.
+if (ownsDesktopInstance && handlesAngelProtocol && process.platform === 'darwin') {
+  app.on('open-url', (event, url) => {
+    event.preventDefault()
+    if (url === angelReturnUrl || url === `${angelReturnUrl}/`) requestAngelReturnFocus()
+  })
+}
 
 if (ownsDesktopInstance) void app.whenReady().then(main).catch(async (error: unknown) => {
   const message = error instanceof Error ? error.message : String(error)

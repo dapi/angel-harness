@@ -174,6 +174,7 @@ describe('SessionController facade', () => {
     })
     expect(ctx.sessionProjections.snapshot(session).values.modelSelection).toEqual({
       lastUsed: { provider: 'fixture', model: 'fixture-model' }, next: { provider: 'fixture', model: 'fixture-model' },
+      explicitlySelected: false,
     })
     const unowned = ctx.sessions.create(brandString<SessionId>('controller-unowned'), {
       meta: { cwd: '/workspace' },
@@ -184,6 +185,7 @@ describe('SessionController facade', () => {
     })
     expect(ctx.sessionProjections.snapshot(unowned).values.modelSelection).toEqual({
       lastUsed: { provider: 'fixture', model: 'other-model' }, next: { provider: 'fixture', model: 'other-model' },
+      explicitlySelected: false,
     })
 
     const abort = new AbortController()

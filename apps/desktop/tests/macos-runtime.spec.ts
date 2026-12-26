@@ -21,11 +21,13 @@ afterEach(() => {
 })
 it('signs Mach-O files in their final locations and verifies each signature', async () => {
   const path = root()
-  writeFileSync(join(path, 'addon.node'), Buffer.from('cffaedfe00000000', 'hex'))
+  const binding = join(path, 'node_modules/@deepseek-ai/dsh-angel-account/node_modules/@napi-rs/keyring-darwin-arm64/keyring.darwin-arm64.node')
+  machO(binding)
   writeFileSync(join(path, 'source.js'), 'export {}')
   await expect(signMacOSRuntime(path, 'com.example.app', identity, 'arm64')).resolves.toBe(1)
-  expect(signMacOSRuntimeCode).toHaveBeenCalledWith(join(path, 'addon.node'), expect.stringMatching(/^com\.example\.app\.runtime\.[a-f0-9]{64}$/u), identity, undefined)
-  expect(verifyMacOSRuntimeCode).toHaveBeenCalledWith(join(path, 'addon.node'), identity)
+  expect(signMacOSRuntimeCode).toHaveBeenCalledWith(binding,
+    expect.stringMatching(/^com\.example\.app\.runtime\.[a-f0-9]{64}$/u), identity, undefined)
+  expect(verifyMacOSRuntimeCode).toHaveBeenCalledWith(binding, identity)
 })
 
 const helperBundle = 'node_modules/@deepseek-ai/dsh-cua-macos/native/bin/darwin-arm64/generation/DSH Computer Use.app'

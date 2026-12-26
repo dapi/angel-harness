@@ -4,8 +4,9 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveDesktopPaths } from '../src/paths.ts'
 import { DesktopProjectManager } from '../src/project-manager.ts'
-import { readProfilePlugins } from '@deepseek-ai/dsh-app-boot'
-import { runtimeFixture } from './runtime-fixture.ts'
+import { loadProfileDirectory, readProfilePlugins, writeProfileBundles } from '@deepseek-ai/dsh-app-boot'
+import { writeDesktopRuntime } from '../src/runtime-tree.ts'
+import { runtimeFixture, writePackage } from './runtime-fixture.ts'
 
 const roots: string[] = []
 function temporaryRoot(): string {
@@ -37,6 +38,15 @@ function setup(): { root: string; manager: DesktopProjectManager } {
   const dsh = join(root, 'resources', 'dsh')
   runtimeFixture(dsh)
   return { root, manager: new DesktopProjectManager(resolveDesktopPaths(join(root, '.dsh')), { dsh }) }
+}
+const angelAccount = '@deepseek-ai/dsh-angel-account'
+function seedBundledAngelAccount(manager: DesktopProjectManager): string {
+  const root = manager.runtime.dsh
+  const runtime = runtimeFixture(root)
+  const bundle = writePackage(join(root, 'node_modules'), angelAccount, { dsh: { bundle: { patch: './bundle.yml' } } })
+  writeFileSync(join(bundle, 'bundle.yml'), '[]\n')
+  writeDesktopRuntime(root, runtime.release, [...runtime.sharedPackages.map(pkg => pkg.name), angelAccount])
+  return bundle
 }
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -148,6 +158,65 @@ describe('desktop external plugin profile', () => {
     await manager.applyRelease()
     expect(readFileSync(join(manager.paths.profile, 'pnpm-workspace.yaml'), 'utf8'))
       .toBe('packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n')
+    const profile = JSON.parse(readFileSync(join(manager.paths.profile, 'package.json'), 'utf8')) as { dsh: { profile: { bundles: string[] } } }
+    expect(profile.dsh.profile.bundles).toContain('@deepseek-ai/dsh-angel-account')
+  })
+
+  it.each([false, true])('discovers the installation-owned Angel bundle for an existing profile=%s', async (existing) => {
+    const { manager } = setup()
+    const bundle = seedBundledAngelAccount(manager)
+    const profile = manager.paths.profile
+    const manifestPath = join(profile, 'package.json')
+    const patchPath = join(profile, 'cordis.patch.yml')
+    const patch = '# User-owned Angel settings\n- id: angel-account\n  disabled: true\n'
+    if (existing) {
+      await manager.applyRelease()
+      seedPlugin(manager)
+      const manifest = readProfilePlugins({ binName: 'dsh', profileDir: profile,
+        installAnchor: join(manager.runtime.dsh, 'node_modules/@deepseek-ai/dsh/package.json') }).manifest
+      writeProfileBundles(profile, manifest, (manifest.dsh?.profile?.bundles ?? []).filter(name => name !== angelAccount))
+      writeFileSync(patchPath, patch)
+    }
+
+    await manager.applyRelease(true)
+
+    const installAnchor = join(manager.runtime.dsh, 'node_modules/@deepseek-ai/dsh/package.json')
+    const { layers, skippedBundles } = loadProfileDirectory('dsh', profile, installAnchor)
+    expect(layers.filter(layer => layer.packageName === angelAccount).map(layer => layer.packageDir)).toEqual([bundle])
+    expect(skippedBundles.some(skipped => skipped.packageName === angelAccount)).toBe(false)
+    if (existing) {
+      expect(readFileSync(patchPath, 'utf8')).toBe(patch)
+      expect(layers.map(layer => layer.packageName)).toContain('plugin')
+    }
+    const manifest = readProfilePlugins({ binName: 'dsh', profileDir: profile, installAnchor }).manifest
+    const before = readFileSync(manifestPath, 'utf8')
+    await manager.applyRelease(true)
+    expect(readFileSync(manifestPath, 'utf8')).toBe(before)
+
+    writeProfileBundles(profile, manifest, (manifest.dsh?.profile?.bundles ?? []).filter(name => name !== angelAccount))
+    await manager.applyRelease(true)
+    expect(loadProfileDirectory('dsh', profile, installAnchor).layers.map(layer => layer.packageName)).not.toContain(angelAccount)
+  })
+
+  it('retains an existing profile dependency whose Angel bundle was explicitly deselected', async () => {
+    const { manager } = setup()
+    seedBundledAngelAccount(manager)
+    await manager.applyRelease()
+    const profile = manager.paths.profile
+    const installAnchor = join(manager.runtime.dsh, 'node_modules/@deepseek-ai/dsh/package.json')
+    const manifest = readProfilePlugins({ binName: 'dsh', profileDir: profile, installAnchor }).manifest
+    writeProfileBundles(profile, { ...manifest, dependencies: { ...manifest.dependencies, [angelAccount]: '1.0.0' } },
+      (manifest.dsh?.profile?.bundles ?? []).filter(name => name !== angelAccount))
+
+    await manager.applyRelease(true)
+
+    expect(plugins(manager)).toEqual([{ name: angelAccount, version: '1.0.0', enabled: false }])
+  })
+
+  it('reports a missing bundled Angel account before writing launch defaults', async () => {
+    const { manager } = setup()
+    await expect(manager.applyRelease(true)).rejects.toThrow('missing bundled Angel Gateway account')
+    expect(existsSync(join(manager.paths.profile, 'package.json'))).toBe(false)
   })
 
   it('opens a linked profile and migrates only the generated pnpm defaults', async () => {
