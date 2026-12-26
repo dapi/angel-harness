@@ -528,6 +528,25 @@ Owns the default model selection independently of any Host or transport. Each op
 currentSelection(): ModelSelection
 
 /**
+ * Read the saved default independently of managed contributions.
+ * @returns The configured model selection.
+ */
+configuredSelection(): ModelSelection
+
+/**
+ * Supply a profile-owned default without changing the user's saved configuration.
+ * @param read - Synchronous read of the live managed default, absent when not active.
+ * @returns A disposer that withdraws this contribution.
+ */
+registerManagedSelection(read: () => ModelSelection | undefined): () => void
+
+/**
+ * Read the active profile contribution.
+ * @returns The managed choice, if any.
+ */
+managedSelection(): ModelSelection | undefined
+
+/**
  * Save the complete default model selection. A deployment without a configuration
  * editor keeps its composition entry. Saves commit in submission order; a failed
  * save rejects its caller without blocking later saves.

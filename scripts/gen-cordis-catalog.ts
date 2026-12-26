@@ -95,6 +95,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   compaction: 'compaction.md',
   cordisInspect: 'extensions.md',
   authorization: 'credentials.md',
+  angelAccount: 'account.md',
   deepseekAccount: 'account.md',
   deepseekAuth: 'account.md',
   credentials: 'credentials.md',
@@ -1102,6 +1103,10 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
+  LoginPresentation: 'Angel account browser presentation is owned by packages/bundle/angel-account/README.md',
+  LoginStart: 'Angel account login handoff is owned by packages/bundle/angel-account/README.md',
+  LogoutResult: 'Angel account revocation result is owned by packages/bundle/angel-account/README.md',
+  InvitationResult: 'Angel account invitation result is owned by packages/bundle/angel-account/README.md',
   AnyConnectorAccountView: 'generic connector account view is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountRegistration: 'Plugins page account registration is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountsView: 'registered account stream item is owned by packages/client/ui-connector-account/README.md',

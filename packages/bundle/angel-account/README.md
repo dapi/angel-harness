@@ -45,12 +45,11 @@ Indirectly, through authorization and selection of an LLM provider without addin
 
 The account layer adds no request prefix. Changing the selected gateway model or account can change provider-owned request handling; provider cache availability is not guaranteed by account state.
 
-<a id="known-limitations-and-deferred-work"></a>
 ## Known Limitations and Deferred Work
 
 - **Callback scope** — remote SSH callbacks and multi-user hosted Web are not supported by this layer.
 - **Credential-store access** — macOS can prompt to unlock Keychain or authorize access after an app replacement. Explicit `pass` configuration requires an initialized entry; processes sharing it must use the same private runtime directory.
-- **Model metadata is configured** — context and output limits are explicit profile values, not a complete remote capabilities catalog.
+- **Model limits** — the catalog supplies context and output limits. Missing or invalid values fall back to the profile settings.
 - **Session identifiers are not hardware identities** — server revocation currently follows the IdP session, which can span installations using browser SSO.
 - **Budgets are soft** — in-flight requests can exceed the assigned budget; this layer does not implement a financial ledger.
 - **The interface remains a pilot surface** — its plain controls and scoped global CSS have not completed the product primitives, CSS Modules, full locale coverage or designer acceptance checks. Optional delivery does not imply product UI acceptance.

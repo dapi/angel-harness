@@ -38,7 +38,8 @@ The published `@deepseek-ai/dsh-subagent-in-process-driver` package is removed. 
      const activation = await subagents.startActivation({
        provider: 'spawn',
        label: 'Review changes',
-       request: { parent, prompt: [{ type: 'text', text: 'Review these changes.' }] },
+       parent,
+       prompt: [{ type: 'text', text: 'Review these changes.' }],
        signal,
        delivery: 'caller',
      })

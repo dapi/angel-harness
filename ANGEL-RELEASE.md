@@ -18,7 +18,7 @@ Private derivative of DeepSeek Harness. Upstream history and MIT license are ret
 - Sidebar tests: 46 passed.
 - Desktop locale tests: 17 passed.
 - Full upstream Git history restored: repository is no longer shallow (28,972 upstream commits).
-- Canonical release bump synchronized the dsh workspace family to 0.1.0 (commit `28470a2eb5`).
+- Canonical release bump synchronized the dsh workspace family to 0.1.0.
 - Desktop and brand package TypeScript compilation passed.
 - `git diff --check` passed.
 

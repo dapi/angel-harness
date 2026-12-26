@@ -28,6 +28,47 @@ Notification queries return an AccountNotificationBatch with the server's nextPo
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxangelaccount--angelaccount"></a>
+
+### `ctx.angelAccount` — `AngelAccount`
+
+One local account owner; every Remote result intentionally excludes grants.
+
+```ts cordis-catalog
+/**
+ * Read the current account status.
+ * @returns The client-safe account view.
+ */
+@Remote async getState(): Promise<AccountView>
+
+/** Begin a user-initiated browser login.
+ * @param presentation - Display options; omitted callers receive manual return instructions.
+ * @returns Only the public authorization URL for the pending attempt.
+ */
+@Remote async beginSignIn(presentation?: LoginPresentation): Promise<LoginStart>
+
+/** Cancel only the local pending login. */
+@Remote async cancelSignIn(): Promise<void>
+
+/**
+ * Clear stored grants and revoke access.
+ * @returns The device and identity provider revocation results.
+ */
+@Remote async signOut(): Promise<LogoutResult>
+
+/** Re-read the same account's permitted catalog; no account secrets enter UI. */
+@Remote async refreshCatalog(): Promise<void>
+
+/**
+ * Accept an invitation through the account service.
+ * @param token - One-use invitation supplied by the user.
+ * @returns The resulting membership status.
+ */
+@Remote async acceptInvitation(token: string): Promise<InvitationResult>
+```
+
+Source: [`packages/bundle/angel-account/src/index.ts`](../../packages/bundle/angel-account/src/index.ts)
+
 <a id="ctxdeepseekaccount--deepseekaccount"></a>
 
 ### `ctx.deepseekAccount` — `DeepSeekAccount`

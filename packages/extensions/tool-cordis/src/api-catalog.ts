@@ -131,6 +131,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'a detached provider, model, and optional reasoning selection.',
       },
       {
+        signature: 'configuredSelection(): ModelSelection',
+        description: 'Read the saved default independently of managed contributions.',
+        parameters: [],
+        returns: 'The configured model selection.',
+      },
+      {
+        signature: 'registerManagedSelection(read: () => ModelSelection | undefined): () => void',
+        description: 'Supply a profile-owned default without changing the user\'s saved configuration.',
+        parameters: [{ name: 'read', description: 'Synchronous read of the live managed default, absent when not active.' }],
+        returns: 'A disposer that withdraws this contribution.',
+      },
+      {
+        signature: 'managedSelection(): ModelSelection | undefined',
+        description: 'Read the active profile contribution.',
+        parameters: [],
+        returns: 'The managed choice, if any.',
+      },
+      {
         signature: 'async saveSelection(next: ModelSelection): Promise<void>',
         description: 'Save the complete default model selection. A deployment without a configuration editor keeps its composition entry. Saves commit in submission order; a failed save rejects its caller without blocking later saves.',
         parameters: [{ name: 'next', description: 'resolved selection accepted by an entry point.' }],
@@ -398,6 +416,47 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'caller', description: 'exact live Team member authorizing the mutation.' }, { name: 'request', description: 'task identity, expected revision, action, and action fields.' }, { name: 'signal', description: 'cancellation before the task event is appended; omitted means no cancellation.' }],
         returns: 'the committed next task revision.',
         throws: ['TEAM_TASK_PERSISTENCE_UNCONFIRMED when the task is visible but durability is unknown; read it before retrying.'],
+      },
+    ],
+  },
+  {
+    key: 'angelAccount',
+    summary: 'One local account owner; every Remote result intentionally excludes grants.',
+    description: 'One local account owner; every Remote result intentionally excludes grants.',
+    methods: [
+      {
+        signature: '@Remote async getState(): Promise<AccountView>',
+        description: 'Read the current account status.',
+        parameters: [],
+        returns: 'The client-safe account view.',
+      },
+      {
+        signature: '@Remote async beginSignIn(presentation?: LoginPresentation): Promise<LoginStart>',
+        description: 'Begin a user-initiated browser login.',
+        parameters: [{ name: 'presentation', description: 'Display options; omitted callers receive manual return instructions.' }],
+        returns: 'Only the public authorization URL for the pending attempt.',
+      },
+      {
+        signature: '@Remote async cancelSignIn(): Promise<void>',
+        description: 'Cancel only the local pending login.',
+        parameters: [],
+      },
+      {
+        signature: '@Remote async signOut(): Promise<LogoutResult>',
+        description: 'Clear stored grants and revoke access.',
+        parameters: [],
+        returns: 'The device and identity provider revocation results.',
+      },
+      {
+        signature: '@Remote async refreshCatalog(): Promise<void>',
+        description: 'Re-read the same account\'s permitted catalog; no account secrets enter UI.',
+        parameters: [],
+      },
+      {
+        signature: '@Remote async acceptInvitation(token: string): Promise<InvitationResult>',
+        description: 'Accept an invitation through the account service.',
+        parameters: [{ name: 'token', description: 'One-use invitation supplied by the user.' }],
+        returns: 'The resulting membership status.',
       },
     ],
   },
@@ -6339,10 +6398,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AccountDetails {\n    readonly profile: {\n        readonly status: \'ready\';\n        readonly value: AccountProfile;\n    } | {\n        readonly status: \'failed\';\n    };\n    readonly balance: {\n        readonly status: \'ready\';\n        readonly value: readonly AccountWallet[];\n        readonly bonusWallets: readonly AccountWallet[];\n    } | {\n        readonly status: \'failed\';\n    };\n}',
   },
   {
-    name: 'AccountLinks',
-    declaration: 'export interface AccountLinks {\n    readonly usageUrl: string;\n    readonly topUpUrl: string;\n}',
-  },
-  {
     name: 'AccountNotification',
     declaration: 'export interface AccountNotification {\n    readonly id: AccountNotificationId;\n    readonly createdAt: string;\n    readonly displayUntil: string | null;\n    readonly title: string;\n    readonly body: string;\n    readonly actions: readonly AccountNotificationAction[];\n    readonly data?: JsonValue;\n}',
   },
@@ -6377,10 +6432,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AccountUserId',
     declaration: 'export type AccountUserId = Branded<\'AccountUserId\'>;',
-  },
-  {
-    name: 'AccountView',
-    declaration: 'export interface AccountView {\n    readonly status: \'signed-out\' | \'credential-stored\';\n    readonly links: AccountLinks;\n    readonly attempt: SignInAttemptView | null;\n}',
   },
   {
     name: 'AccountWallet',
@@ -6456,7 +6507,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AgentOptions',
-    declaration: 'export interface AgentOptions {\n    provider?: string;\n    model?: string;\n    reasoningEffort?: ReasoningEffortId | undefined;\n    maxTokens?: number;\n}',
+    declaration: 'export interface AgentOptions {\n    provider?: string;\n    model?: string;\n    reasoningEffort?: ReasoningEffortId | undefined;\n    managedModel?: () => Readonly<ModelSelection> | undefined;\n    maxTokens?: number;\n}',
   },
   {
     name: 'AgentPresetComposition',
@@ -8411,6 +8462,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type LogExporterOptions = Omit<OTLPExporterNodeConfigBase, \'selfObsMeterProvider\'> & {\n    url: string;\n};',
   },
   {
+    name: 'LoginPresentation',
+    declaration: 'export interface LoginPresentation {\n    locale: \'ru\' | \'en\';\n    target: \'manual\' | \'web\' | \'desktop\' | \'desktop-link\';\n}',
+  },
+  {
+    name: 'LoginStart',
+    declaration: 'export interface LoginStart {\n    url: string;\n}',
+  },
+  {
+    name: 'LogoutResult',
+    declaration: 'export interface LogoutResult {\n    deviceRevoked: boolean;\n    issuerRevoked: boolean;\n}',
+  },
+  {
     name: 'LspHover',
     declaration: 'export interface LspHover {\n    readonly contents: string;\n    readonly range?: LspRange;\n}',
   },
@@ -8732,7 +8795,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ModelCatalog',
-    declaration: 'export interface ModelCatalog {\n    readonly default: ModelSelection;\n    readonly routableProviders: readonly string[];\n    readonly groups: readonly ModelProviderGroup[];\n    readonly failures: readonly ModelCatalogFailure[];\n}',
+    declaration: 'export interface ModelCatalog {\n    readonly default: ModelSelection;\n    readonly defaultManaged?: true;\n    readonly routableProviders: readonly string[];\n    readonly groups: readonly ModelProviderGroup[];\n    readonly failures: readonly ModelCatalogFailure[];\n}',
   },
   {
     name: 'ModelCatalogFailure',
@@ -10565,14 +10628,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SignInAttemptId',
     declaration: 'export type SignInAttemptId = Branded<\'SignInAttemptId\'>;',
-  },
-  {
-    name: 'SignInAttemptView',
-    declaration: 'export interface SignInAttemptView {\n    readonly id: SignInAttemptId;\n    readonly phase: \'initializing\' | \'waiting-browser\' | \'exchanging\' | \'committing\' | \'succeeded\' | \'cancelled\' | \'expired\' | \'failed\';\n    readonly authorizeUrl?: string;\n    readonly expiresAt?: number;\n    readonly errorCode?: SignInErrorCode;\n}',
-  },
-  {
-    name: 'SignInErrorCode',
-    declaration: 'export type SignInErrorCode = \'no-response\' | \'network\' | \'protocol\' | \'expired\' | \'storage\';',
   },
   {
     name: 'SkillCandidate',

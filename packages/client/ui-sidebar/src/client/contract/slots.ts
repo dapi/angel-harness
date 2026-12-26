@@ -218,6 +218,7 @@ export interface SidebarNavigationEntry {
   readonly children?: readonly SidebarNavigationEntry[]
 }
 
+/** Sidebar layout and workspace navigation supplied to the Settings menu. */
 export interface SidebarSettingsOwnerProps {
   /** Workspace tools folded into the footer menu. */
   navigationEntries?: readonly SidebarNavigationEntry[]

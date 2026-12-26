@@ -225,6 +225,44 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-agent-tool-presentation -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-angel-account -->
+<a id="deepseek-aidsh-angel-account"></a>
+
+## `@deepseek-ai/dsh-angel-account`
+
+- `inject`: `llm` · `typert`
+- `source`: [`packages/bundle/angel-account/src/index.ts:17`](../packages/bundle/angel-account/src/index.ts)
+
+```ts config-catalog
+interface Config {
+  /** Trusted OpenID Connect issuer URL. */
+  issuer: string
+  /** Public client identifier for the authorization code flow. */
+  clientId: string
+  /** Account API origin for membership and device requests. */
+  gatewayOrigin: string
+  /** Origin for the model catalog and inference requests. */
+  inferenceOrigin?: string
+  /** Dedicated pass entry for this profile. */
+  passEntry?: string
+  /** Registered loopback port for the browser callback. */
+  callbackPort: number
+  /** Private directory for storage locks and recovery markers. */
+  privateRuntimeDir: string
+  /** Storage backend for refresh grants. */
+  credentialStore?: 'pass' | 'keychain'
+  /** Allow HTTP on loopback for local tests. */
+  allowLoopbackHttp: boolean
+  /** Additional scopes requested from the issuer. */
+  oidcExtraScopes?: string
+  /** Fallback context size in tokens when the catalog omits it. */
+  contextWindow: number
+  /** Fallback output token limit when the catalog omits it. */
+  maxOutputTokens: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-angel-account -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-api-gateway -->
 <a id="deepseek-aidsh-api-gateway"></a>
 
@@ -2300,7 +2338,7 @@ export interface Config extends ProtocolConfig, ModelListingConfig {
 
 - `inject`: `llm`
 - `refs`: `Api` (`@earendil-works/pi-ai`) · `CacheRetention` (`@earendil-works/pi-ai`) · `Model` (`@earendil-works/pi-ai`) · `ModelThinkingLevel` (`@earendil-works/pi-ai`) · `OpenAICompletionsCompat` (`@earendil-works/pi-ai`) · [`RetryPolicyConfig`](../packages/llm/llm/src/index.ts) · `ThinkingBudgets` (`@earendil-works/pi-ai`) · `Transport` (`@earendil-works/pi-ai`) · `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/llm/llm-pi-ai/src/config.ts:257`](../packages/llm/llm-pi-ai/src/config.ts)
+- `source`: [`packages/llm/llm-pi-ai/src/config.ts:259`](../packages/llm/llm-pi-ai/src/config.ts)
 
 ```ts config-catalog
 /** Plugin configuration: the provider routes this instance owns. */
@@ -2317,6 +2355,8 @@ export interface Config {
 export interface PiAiProviderProfile {
   /** Credential reference (environment-variable name) resolved per request through `ctx.credentials`. */
   apiKeyEnv?: string
+  /** Explicitly allow a custom OpenAI-compatible endpoint that requires no credential. */
+  apiKeyOptional?: boolean
   /** Name shown by configuration surfaces; defaults to the route key. */
   displayName?: string
   /**

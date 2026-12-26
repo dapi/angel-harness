@@ -4,7 +4,11 @@
  * the first request would fail.
  */
 
-/** Whether a custom route supports the explicit keyless SDK mode. */
+/**
+ * Check whether a custom route supports keyless SDK mode.
+ * @param protocol - Wire protocol selected in the model form.
+ * @returns Whether the adapter can send a request without an API key.
+ */
 export function protocolSupportsKeyless(protocol: string | undefined): boolean {
   return protocol === 'openai-completions' || protocol === 'openai-responses'
 }

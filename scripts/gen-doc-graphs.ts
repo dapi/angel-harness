@@ -540,6 +540,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Configuration carries references to secrets; providers own the values. Consumers resolve per operation, so a rotated credential reaches the very next request; the settings controller exposes value-free views and write-only storage.',
   },
   {
+    key: 'angelAccount',
+    pkg: 'angel-account',
+    title: 'Angel Gateway account',
+    mode: 'service',
+    implementations: [],
+    consumers: [],
+    note: 'The Host manages browser sign-in, refresh grants and model discovery. The bundled client reads account status and permitted model identifiers. Only the Host attaches credentials to approved requests.',
+  },
+  {
     key: 'deepseekAccount',
     pkg: 'deepseek-account',
     title: 'DeepSeek account',
