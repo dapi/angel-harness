@@ -82,6 +82,7 @@ export default class AngelAccount extends TypertRemoteService {
     if (config.callbackPort < 1024 && (config.callbackPort !== 0 || !config.allowLoopbackHttp))
       throw new Error('Allocated Angel callback port required')
     const useKeychain = config.credentialStore === 'keychain' && config.passEntry === undefined
+    const usesAuthentik = config.issuer === 'https://login.angelagency.ru/application/o/angel-harness/'
     const privateRuntimeDir = useKeychain
       ? join(homedir(), '.angel', 'keychain-runtime')
       : config.privateRuntimeDir || join(homedir(), '.angel', 'account-runtime')
@@ -89,7 +90,7 @@ export default class AngelAccount extends TypertRemoteService {
       useKeychain &&
       (process.platform !== 'darwin' ||
         config.allowLoopbackHttp ||
-        config.issuer !== 'https://auth.angelagency.ru/realms/angelagency' ||
+        (!usesAuthentik && config.issuer !== 'https://auth.angelagency.ru/realms/angelagency') ||
         config.clientId !== 'angel-desktop' ||
         config.gatewayOrigin !== 'https://api.angelagency.ru' ||
         config.inferenceOrigin !== 'https://gateway.angelagency.ru')
@@ -188,7 +189,10 @@ export default class AngelAccount extends TypertRemoteService {
       )
     })
     const storage = useKeychain
-      ? KeychainGrantStore.open('angel/oauth/gateway-desktop', privateRuntimeDir)
+      ? KeychainGrantStore.open(
+        usesAuthentik ? 'angel/oauth/gateway-desktop-authentik' : 'angel/oauth/gateway-desktop',
+        privateRuntimeDir,
+      )
       : PassGrantStore.open(config.passEntry ?? 'angel/oauth/desktop', privateRuntimeDir)
     this.ready = storage
       .then(async (store) => {
