@@ -1,10 +1,11 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ClientRequest } from 'electron'
+import { ElectronHttpExecutor } from 'electron-updater/out/electronHttpExecutor.js'
 import { DesktopUpdateHttpExecutor } from '../src/updates/electron-updater/http-executor.ts'
 
 beforeEach(() => { vi.useFakeTimers() })
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 function fixture() {
   const request = Object.assign(new EventEmitter(), { abort: vi.fn(() => { request.emit('abort') }) })
@@ -14,6 +15,22 @@ function fixture() {
 }
 
 describe('Electron updater inactivity deadline', () => {
+  it('refuses foreign and downgraded requests and prevents redirect or Host-header overrides', () => {
+    const create = vi.spyOn(ElectronHttpExecutor.prototype, 'createRequest').mockImplementation(() => { throw new Error('transport boundary') })
+    const executor = new DesktopUpdateHttpExecutor(1000, undefined, 'https://updates.example.test:8443')
+    const callback = vi.fn()
+    for (const options of [{ hostname: 'another.example.test', protocol: 'https:', port: 8443 },
+      { hostname: 'updates.example.test', protocol: 'http:', port: 8443 },
+      { hostname: 'updates.example.test', protocol: 'https:' }]) {
+      expect(() => executor.createRequest(options, callback)).toThrow('outside the packaged Angel origin')
+    }
+    expect(create).not.toHaveBeenCalled()
+    expect(() => executor.createRequest({ hostname: 'updates.example.test', protocol: 'https:', port: 8443,
+      headers: { Host: 'another.example.test', Range: 'bytes=0-1' } }, callback)).toThrow('transport boundary')
+    expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      redirect: 'error', host: 'updates.example.test', headers: { Range: 'bytes=0-1' },
+    }), callback)
+  })
   it('aborts a request that never receives headers without waiting for a Node socket event', async () => {
     const { request, reject } = fixture()
     await vi.advanceTimersByTimeAsync(1000)

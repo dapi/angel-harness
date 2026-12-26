@@ -14,11 +14,13 @@ export interface DesktopUpdateScheduleConfig {
 /**
  * Resolve ordinary-update polling settings without changing mandatory-policy scheduling.
  * @param env - Desktop process environment.
+ * @param background - Whether this is the Angel background schedule; defaults to the legacy schedule.
  * @returns Validated durations and fractional jitter.
  */
-export function resolveDesktopUpdateScheduleConfig(env: NodeJS.ProcessEnv): DesktopUpdateScheduleConfig {
-  const intervalMs = resolveDurationMs(env, 'DSH_DESKTOP_UPDATE_CHECK_INTERVAL_MS', 600_000)
-  const maxBackoffMs = resolveDurationMs(env, 'DSH_DESKTOP_UPDATE_CHECK_MAX_BACKOFF_MS', Math.max(intervalMs, 3_600_000))
+export function resolveDesktopUpdateScheduleConfig(env: NodeJS.ProcessEnv, background = false): DesktopUpdateScheduleConfig {
+  const intervalMs = resolveDurationMs(env, 'DSH_DESKTOP_UPDATE_CHECK_INTERVAL_MS', background ? 86_400_000 : 600_000)
+  const backoffDefault = background ? Math.min(intervalMs * 2, 2_147_483_647) : intervalMs
+  const maxBackoffMs = resolveDurationMs(env, 'DSH_DESKTOP_UPDATE_CHECK_MAX_BACKOFF_MS', Math.max(backoffDefault, 3_600_000))
   const jitter = Number(env.DSH_DESKTOP_UPDATE_CHECK_JITTER ?? 0.2)
   if (!Number.isFinite(jitter) || jitter < 0 || jitter > 1 || maxBackoffMs < intervalMs) {
     throw new Error('desktop update: check jitter must be in [0, 1] and max backoff must cover the check interval')
@@ -40,12 +42,14 @@ export class DesktopUpdateSchedule {
    * @param config - Validated polling options.
    * @param random - Instance-local uniform sample in [0, 1).
    * @param now - Monotonic milliseconds, independent of wall-clock corrections.
+   * @param onAvailable - Optional background transfer trigger, invoked by the final joined caller.
    */
   constructor(
     private readonly updates: Pick<DesktopUpdateCoordinator, 'check' | 'state'>,
     private readonly config: DesktopUpdateScheduleConfig,
     private readonly random: () => number = Math.random,
     private readonly now: () => number = () => performance.now(),
+    private readonly onAvailable?: (version: string) => void,
   ) {
     this.delay = config.intervalMs
   }
@@ -68,7 +72,8 @@ export class DesktopUpdateSchedule {
       return this.updates.check(manual)
     }).then(
       (state) => {
-        this.complete(state.phase === 'error' && state.failedOperation === 'check')
+        if (this.complete(state.phase === 'error' && state.failedOperation === 'check')
+          && state.phase === 'available' && state.version !== undefined) this.onAvailable?.(state.version)
         return state
       },
       (error: unknown) => { this.complete(true); throw error },
@@ -83,11 +88,12 @@ export class DesktopUpdateSchedule {
     this.timer = undefined
   }
 
-  private complete(failed: boolean): void {
+  private complete(failed: boolean): boolean {
     // Joined manual callers publish through the coordinator but advance the retry delay only once.
-    if (--this.activeChecks !== 0) return
+    if (--this.activeChecks !== 0) return false
     this.pending = undefined
     this.schedule(failed)
+    return !this.disposed
   }
 
   private schedule(failed: boolean): void {

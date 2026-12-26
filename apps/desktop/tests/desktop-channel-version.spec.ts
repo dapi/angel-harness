@@ -3,6 +3,19 @@ import { expect, it } from 'vitest'
 import { desktopCiVersion } from '../scripts/desktop-ci-version.mjs'
 import { desktopBuildVersionPrefix } from '../scripts/desktop-build-version.mjs'
 import { createElectronBuilderConfig } from '../scripts/electron-builder-config.mjs'
+import { resolveDesktopAutoUpdateConfig, resolveDesktopUploadConfig } from '../../desktop-publisher/src/desktop-auto-update-environment.mjs'
+
+it('keeps the Angel test feed stable and out of the DeepSeek COS publisher', () => {
+  const env = { ANGEL_DESKTOP_UPDATE_ORIGIN: 'https://updates.example.test', DSH_DESKTOP_UPDATE_CHANNEL: 'nightly' }
+  expect(resolveDesktopAutoUpdateConfig(env, 'darwin', 'arm64')).toMatchObject({
+    channel: 'stable', publicUrl: 'https://updates.example.test/desktop/feeds/mac-arm64/',
+  })
+  expect(resolveDesktopAutoUpdateConfig(env, 'win32', 'x64')).toMatchObject({
+    channel: 'stable', publicUrl: 'https://updates.example.test/desktop/feeds/win-x64/',
+  })
+  expect(() => resolveDesktopUploadConfig(env, 'darwin', 'arm64')).toThrow('Angel release pipeline')
+  expect(() => resolveDesktopAutoUpdateConfig({ ANGEL_DESKTOP_UPDATE_ORIGIN: 'http://example.test' }, 'darwin', 'arm64')).toThrow('HTTPS')
+})
 
 it.each(['nightly', 'stable'] as const)('resolves every CI version mode independently of %s', (channel) => {
   const now = new Date('2026-11-03T00:00:00Z')
@@ -82,4 +95,26 @@ it('accepts a stable prerelease in an unsigned Windows x64 configuration', () =>
   expect(config.extraMetadata).not.toHaveProperty('dshAngelManagedAccountTarget')
   expect(config.extraMetadata.dshBuildTime).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
   expect(config.publish).toBeNull()
+})
+
+it('pins the Angel feed and mandatory policy together and omits both from unsigned macOS builds', () => {
+  const origin = 'https://updates.example.test'
+  const env = {
+    DSH_DESKTOP_APP_ID: 'com.example.channel-test',
+    DSH_DESKTOP_AUTO_UPDATE_ENV: 'production',
+    ANGEL_DESKTOP_UPDATE_ORIGIN: origin,
+    DSH_DESKTOP_MACOS_SIGNING_IDENTITY: 'Example Company (TEAMID1234)',
+    DSH_DESKTOP_MACOS_TEAM_ID: 'TEAMID1234',
+    APPLE_KEYCHAIN_PROFILE: 'channel-test',
+  }
+  const config = createElectronBuilderConfig(env, 'darwin', 'arm64')
+  expect(config.extraMetadata).toMatchObject({
+    dshAngelUpdateOrigin: origin,
+    dshMandatoryUpdatePolicy: { origin, authentication: 'anonymous', allowedPageOrigins: [origin] },
+  })
+  expect(config.publish).toEqual([{ provider: 'generic', url: origin + '/desktop/feeds/mac-arm64/', channel: 'stable' }])
+  const local = createElectronBuilderConfig({ ...env, DSH_DESKTOP_UNSIGNED: '1' }, 'darwin', 'arm64')
+  expect(local.publish).toBeNull()
+  expect(local.extraMetadata).not.toHaveProperty('dshAngelUpdateOrigin')
+  expect(local.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
 })

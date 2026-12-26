@@ -161,9 +161,15 @@ function httpsOrigin(value, name) {
  * @throws {Error} When the test deployment lacks a valid HTTPS origin or a 32-character lowercase hexadecimal release ID.
  */
 export function resolveDesktopAutoUpdateConfig(env, platform, arch) {
-  const channel = resolveDesktopUpdateChannel(env)
   const environment = resolveDesktopAutoUpdateEnvironment(env)
   const target = resolveDesktopAutoUpdateTarget(platform, arch)
+  if (env.ANGEL_DESKTOP_UPDATE_ORIGIN !== undefined) {
+    const origin = httpsOrigin(env.ANGEL_DESKTOP_UPDATE_ORIGIN, 'ANGEL_DESKTOP_UPDATE_ORIGIN')
+    const keyPrefix = `desktop/feeds/${target}`
+    return { environment, channel: 'stable', target, origin, keyPrefix,
+      binaryKeyPrefix: `desktop/releases/${target}`, publicUrl: `${origin}/${keyPrefix}/` }
+  }
+  const channel = resolveDesktopUpdateChannel(env)
   const deployment = UPDATE_ENVIRONMENTS[environment]
   let origin = deployment.fixedOrigin
   if (origin === undefined) {
@@ -200,6 +206,7 @@ export function resolveDesktopAutoUpdateConfig(env, platform, arch) {
  * @throws {Error} When the selected deployment lacks a bucket or valid updater configuration.
  */
 export function resolveDesktopUploadConfig(env, platform, arch) {
+  if (env.ANGEL_DESKTOP_UPDATE_ORIGIN !== undefined) throw new Error('desktop upload: publish Angel artifacts through the Angel release pipeline')
   const update = resolveDesktopAutoUpdateConfig(env, platform, arch)
   const deployment = UPDATE_ENVIRONMENTS[update.environment]
   return {

@@ -33,6 +33,20 @@ function fixture(jitter = 0, random = () => 0.5) {
 }
 
 describe('ordinary update polling', () => {
+  it('checks roughly daily for Angel and schedules one background transfer after joined checks', async () => {
+    expect(resolveDesktopUpdateScheduleConfig({}, true)).toMatchObject({ intervalMs: 86_400_000 })
+    const f = fixture()
+    f.schedule.dispose()
+    const download = vi.fn((version: string) => f.coordinator.download(version))
+    const schedule = new DesktopUpdateSchedule(f.coordinator, resolveDesktopUpdateScheduleConfig({}, true), undefined, undefined,
+      (version) => { void download(version) })
+    cleanup.push(() => { schedule.dispose() })
+    f.checkForUpdates.mockResolvedValueOnce({ isUpdateAvailable: true, updateInfo: { version: '1.1.0-nightly.1' } })
+    await Promise.all([schedule.check(), schedule.check(true)])
+    expect(f.checkForUpdates).toHaveBeenCalledOnce()
+    expect(download).toHaveBeenCalledExactlyOnceWith('1.1.0-nightly.1')
+    expect(await download.mock.results[0]?.value).toMatchObject({ phase: 'ready' })
+  })
   it('checks immediately, doubles failed delays up to the cap, and resets after success', async () => {
     const f = fixture()
     f.checkForUpdates.mockRejectedValue(new Error('offline'))

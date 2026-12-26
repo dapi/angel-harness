@@ -18,7 +18,11 @@ function origin(value, name) {
 export function resolveDesktopPolicyEnvironment(environment) {
   const deployment = resolveDesktopAutoUpdateEnvironment(environment)
   const name = deployment === 'test' ? 'DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN' : 'DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN'
-  const selected = origin(environment[name], name)
+  const angel = environment.ANGEL_DESKTOP_UPDATE_ORIGIN
+  const selected = angel === undefined ? origin(environment[name], name) : origin(angel, 'ANGEL_DESKTOP_UPDATE_ORIGIN')
+  if (angel !== undefined && environment[name] !== undefined && origin(environment[name], name) !== selected) {
+    throw new Error('desktop package: Angel policy and feed must use the same origin')
+  }
   let settings = {}
   if (environment.DSH_DESKTOP_MANDATORY_UPDATE_CONFIG !== undefined) {
     try { settings = JSON.parse(environment.DSH_DESKTOP_MANDATORY_UPDATE_CONFIG) }
@@ -31,6 +35,12 @@ export function resolveDesktopPolicyEnvironment(environment) {
   const pages = settings.allowedPageOrigins ?? [selected]
   if (!Array.isArray(pages) || pages.length === 0) throw new Error('desktop package: allowedPageOrigins must be a nonempty array')
   const authOrigins = settings.allowedAuthOrigins
+  if (angel !== undefined) {
+    if (authOrigins !== undefined || pages.some(value => origin(value, 'allowedPageOrigins') !== selected)) {
+      throw new Error('desktop package: Angel policy only accepts anonymous requests and same-origin downloads')
+    }
+    return { ...settings, origin: selected, allowedPageOrigins: [selected], authentication: 'anonymous' }
+  }
   if (deployment === 'test' && (!Array.isArray(authOrigins) || authOrigins.length === 0)) {
     throw new Error('desktop package: test policy requires nonempty allowedAuthOrigins')
   }

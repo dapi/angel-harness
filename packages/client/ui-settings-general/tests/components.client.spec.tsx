@@ -36,7 +36,8 @@ afterEach(() => { cleanup(); vi.unstubAllEnvs() })
 
 // The seat's key domain is settings ∪ common; the stub answers from the
 // package dictionary and falls back to the key like the real chain.
-const t: TriggerContentProps['t'] = key => (en as Record<string, string>)[key] ?? key
+const t: TriggerContentProps['t'] = (key, params) => Object.entries(params ?? {})
+  .reduce((message, [name, value]) => message.replaceAll(`{${name}}`, String(value)), (en as Record<string, string>)[key] ?? key)
 
 // Global standard kit stubs: none of these components consume the hooks.
 const unusedHook = (() => { throw new Error('unused by settings-general components') }) as never
@@ -327,7 +328,7 @@ it('shows channel load errors and waits for an explicit selection to settle', as
   let state: { state?: DesktopChannelState; failed: boolean; pending?: 'stable' } = { failed: false }
   const pending = Promise.withResolvers<undefined>()
   const select = vi.fn(() => pending.promise)
-  const props = { ...kit, t, select, useChannel: bindSnapshotSelector(createSnapshotStore(state)) }
+  const props = { ...kit, t, select, check: async () => {}, useChannel: bindSnapshotSelector(createSnapshotStore(state)) }
   const view = render(<DesktopChannelRow {...props} />)
   const control = screen.getByRole('button', { name: 'Update channel' })
   expect(control.hasAttribute('disabled')).toBe(true)
@@ -362,13 +363,36 @@ it('shows channel load errors and waits for an explicit selection to settle', as
   await waitFor(() => { expect(control.textContent).toBe('Development') })
 })
 
+it('shows the fixed Angel channel with a separate manual check and retryable error', async () => {
+  const pending = Promise.withResolvers<undefined>()
+  const check = vi.fn(() => pending.promise)
+  const state: DesktopChannelState = { channel: 'stable', packagedChannel: 'stable', changing: false, angelStable: true, installedVersion: '0.1.7' }
+  const select = vi.fn(async () => {})
+  const props = { ...kit, t, check, select }
+  const useChannel = bindSnapshotSelector(createSnapshotStore({ state, failed: false }))
+  const view = render(<DesktopChannelRow {...props} useChannel={useChannel} />)
+  expect(screen.getByText('Installed 0.1.7 · Angel Stable')).toBeTruthy()
+  expect(screen.getByText('No update check yet')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+  expect(screen.getByRole('button', { name: en['desktop.update.checking'] }).hasAttribute('disabled')).toBe(true)
+  pending.reject(new Error('check IPC unavailable'))
+  expect((await screen.findByRole('alert')).textContent).toBe(en['desktop.update.checkFailed'])
+  view.rerender(<DesktopChannelRow {...props} useChannel={bindSnapshotSelector(createSnapshotStore({
+    state: { ...state, lastCheckedAt: 1 }, failed: false,
+  }))} />)
+  expect(screen.getByText(/^Last successful check:/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Update channel' })).toBeNull()
+  expect(select).not.toHaveBeenCalled()
+})
+
 it('keeps the failure toast after Settings unmounts and rolls back the remounted selector', async () => {
   const state: DesktopChannelState = { channel: 'nightly', packagedChannel: 'nightly', changing: false }
   const reply = Promise.withResolvers<DesktopChannelChangeResult>()
   const source = new DesktopChannelSource({ get: async () => state, set: () => reply.promise, subscribe: () => () => {} })
   const useChannel = bindSnapshotSelector(source.store)
   const select = (channel: 'nightly' | 'stable') => source.select(channel)
-  const row = render(<DesktopChannelRow {...kit} t={t} useChannel={useChannel} select={select} />)
+  const check = async () => {}
+  const row = render(<DesktopChannelRow {...kit} t={t} useChannel={useChannel} select={select} check={check} />)
   const toast = render(<DesktopChannelToast openConfiguration={() => {}} {...kit} t={t} useChannel={useChannel}
     dismiss={(sequence) => { source.dismissNotice(sequence) }} />)
   try {
@@ -380,7 +404,7 @@ it('keeps the failure toast after Settings unmounts and rolls back the remounted
     row.unmount()
     reply.resolve({ kind: 'failed', state, reason: 'permission' })
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('Could not save: permission denied') })
-    render(<DesktopChannelRow {...kit} t={t} useChannel={useChannel} select={select} />)
+    render(<DesktopChannelRow {...kit} t={t} useChannel={useChannel} select={select} check={check} />)
     expect(screen.getByRole('button', { name: 'Update channel' }).textContent).toBe('Development')
   } finally { source.dispose(); toast.unmount() }
 })

@@ -2,6 +2,12 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'desktop.angel.title': '更新',
+  'desktop.angel.channel': '已安装 {version} · Angel Stable',
+  'desktop.angel.notChecked': '尚未检查更新',
+  'desktop.angel.checked': '上次成功检查：{time}',
+  'desktop.angel.check': '检查更新',
+  'desktop.angel.ready': '退出时安装',
   'desktop.channel.title': '更新渠道',
   'desktop.channel.description': '正式版适合日常使用；开发版可提前体验新功能，但可能不稳定。',
   'desktop.channel.stable': '正式版',
@@ -74,6 +80,12 @@ export type SettingsKey = keyof typeof zh
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
+  'desktop.angel.title': 'Updates',
+  'desktop.angel.channel': 'Installed {version} · Angel Stable',
+  'desktop.angel.notChecked': 'No update check yet',
+  'desktop.angel.checked': 'Last successful check: {time}',
+  'desktop.angel.check': 'Check for updates',
+  'desktop.angel.ready': 'Installs on quit',
   'desktop.channel.title': 'Update channel',
   'desktop.channel.description': 'Stable is suitable for everyday use. Development offers early access to new features but may be unstable.',
   'desktop.channel.stable': 'Stable',
@@ -143,6 +155,12 @@ export const en = {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
+  'desktop.angel.title': 'アップデート',
+  'desktop.angel.channel': 'インストール済み {version} · Angel Stable',
+  'desktop.angel.notChecked': 'アップデートはまだ確認されていません',
+  'desktop.angel.checked': '前回の確認：{time}',
+  'desktop.angel.check': 'アップデートを確認',
+  'desktop.angel.ready': '終了時にインストール',
   'desktop.channel.title': '更新チャンネル',
   'desktop.channel.description': '安定版は日常的な使用に適しています。開発版では新機能をいち早く試せますが、不安定な場合があります。',
   'desktop.channel.stable': '安定版',
@@ -212,6 +230,12 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
+  'desktop.angel.title': 'Actualizaciones',
+  'desktop.angel.channel': 'Versión instalada: {version} · Angel Stable',
+  'desktop.angel.notChecked': 'Aún no se han buscado actualizaciones',
+  'desktop.angel.checked': 'Última comprobación correcta: {time}',
+  'desktop.angel.check': 'Buscar actualizaciones',
+  'desktop.angel.ready': 'Se instala al salir',
   'desktop.channel.title': 'Canal de actualizaciones',
   'desktop.channel.description': 'Estable es adecuado para el uso diario. Desarrollo permite probar nuevas funciones antes, pero puede ser inestable.',
   'desktop.channel.stable': 'Estable',
@@ -281,6 +305,12 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
+  'desktop.angel.title': 'Mises à jour',
+  'desktop.angel.channel': 'Version installée : {version} · Angel Stable',
+  'desktop.angel.notChecked': 'Aucune vérification effectuée',
+  'desktop.angel.checked': 'Dernière vérification réussie : {time}',
+  'desktop.angel.check': 'Rechercher les mises à jour',
+  'desktop.angel.ready': 'Installation à la fermeture',
   'desktop.channel.title': 'Canal de mise à jour',
   'desktop.channel.description': 'Stable convient à un usage quotidien. Développement permet de découvrir les nouveautés en avance, mais peut être instable.',
   'desktop.channel.stable': 'Stable',
@@ -350,6 +380,12 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
+  'desktop.angel.title': 'Updates',
+  'desktop.angel.channel': 'Installiert: {version} · Angel Stable',
+  'desktop.angel.notChecked': 'Noch nicht nach Updates gesucht',
+  'desktop.angel.checked': 'Letzte erfolgreiche Prüfung: {time}',
+  'desktop.angel.check': 'Nach Updates suchen',
+  'desktop.angel.ready': 'Installation beim Beenden',
   'desktop.channel.title': 'Update-Kanal',
   'desktop.channel.description': 'Stabil eignet sich für den Alltag. Entwicklung bietet frühzeitigen Zugang zu neuen Funktionen, kann aber instabil sein.',
   'desktop.channel.stable': 'Stabil',
@@ -419,6 +455,12 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
+  'desktop.angel.title': 'Обновления',
+  'desktop.angel.channel': 'Установлена версия {version} · Angel Stable',
+  'desktop.angel.notChecked': 'Проверок ещё не было',
+  'desktop.angel.checked': 'Последняя успешная проверка: {time}',
+  'desktop.angel.check': 'Проверить обновления',
+  'desktop.angel.ready': 'Установится при выходе',
   'desktop.channel.title': 'Канал обновлений',
   'desktop.channel.description': 'Стабильный канал подходит для повседневного использования. Канал разработки позволяет раньше попробовать новые функции, но может быть нестабильным.',
   'desktop.channel.stable': 'Стабильный',
@@ -488,6 +530,12 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
+  'desktop.angel.title': 'Atualizações',
+  'desktop.angel.channel': 'Versão instalada: {version} · Angel Stable',
+  'desktop.angel.notChecked': 'Ainda não há verificações',
+  'desktop.angel.checked': 'Última verificação bem-sucedida: {time}',
+  'desktop.angel.check': 'Verificar atualizações',
+  'desktop.angel.ready': 'Instalação ao sair',
   'desktop.channel.title': 'Canal de atualização',
   'desktop.channel.description': 'Estável é adequado para o uso diário. Desenvolvimento oferece acesso antecipado a novos recursos, mas pode ser instável.',
   'desktop.channel.stable': 'Estável',

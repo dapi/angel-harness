@@ -50,6 +50,12 @@ function fixture() {
 
 const available = { phase: 'available', version: '1.0.1' } as const
 
+it('labels a prepared Angel update as installing on quit rather than requiring a restart', () => {
+  render(<DesktopUpdateIndicator wide hidden={false} t={translate(en)} view={{ failed: false, opening: false,
+    presentation: { phase: 'ready', version: '0.1.8', installOnQuit: true } }} onOpen={() => {}} />)
+  expect(screen.getByRole('button', { name: 'Installs on quit' })).toBeTruthy()
+})
+
 it('renders nothing outside the Desktop carrier', () => {
   const source = new DesktopUpdateSource(undefined)
   const view = render(<DesktopUpdateIndicator wide hidden={false} t={translate(zh)}

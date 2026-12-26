@@ -52,6 +52,7 @@ const harness = await vi.hoisted(async () => {
   const handlers = new Map<string, InvokeHandler>()
   let pluginsEnabled = false
   let prepareUpdate: (() => Promise<boolean>) | undefined
+  let prepareUpdateOnQuit: (() => Promise<boolean>) | undefined
   let publishUpdate: ((state: DesktopUpdateState) => DesktopUpdateState) | undefined
   let preparing = deferred()
   let prepared = deferred()
@@ -61,6 +62,7 @@ const harness = await vi.hoisted(async () => {
   let quitCompleted = deferred()
   let policyBlocked = deferred()
   let embeddedPolicy: unknown
+  let updateOrigin: string | undefined
   let angelReturnTarget: unknown
   let angelManagedAccountTarget: unknown
   let closeWindowsOnQuit = false
@@ -77,7 +79,7 @@ const harness = await vi.hoisted(async () => {
   const loginShell = vi.fn((base: NodeJS.ProcessEnv, _config: unknown, _options: { signal?: AbortSignal }) => readLoginShell(base))
   const updateCheck = vi.fn(async (_manual?: boolean): Promise<DesktopUpdateState> => updateState)
   const updateDownload = vi.fn(async (_version: string, _revision?: number): Promise<DesktopUpdateState> => updateState)
-  const updateInstall = vi.fn(async (_version: string, _revision?: number): Promise<DesktopUpdateState> => updateState)
+  const updateInstall = vi.fn(async (_version: string, _revision?: number, _mode?: 'quit' | 'restart'): Promise<DesktopUpdateState> => updateState)
   const popup = vi.fn<(options: { window: FakeWindow; x?: number; y?: number; callback?: () => void }) => void>()
   const menuBuilder = vi.fn<(template: MenuItemConstructorOptions[]) => { popup: typeof popup }>(() => ({ popup }))
   const menu = Object.assign(menuBuilder, { buildFromTemplate: menuBuilder, setApplicationMenu: vi.fn() })
@@ -268,11 +270,15 @@ const harness = await vi.hoisted(async () => {
       return 'desktop-test-profile/cordis.patch.yml.bak-1789555200000'
     }),
     get preparing() { return preparing }, get prepared() { return prepared },
+    get prepareUpdateOnQuit() { return prepareUpdateOnQuit! },
+    set prepareUpdateOnQuit(value: () => Promise<boolean>) { prepareUpdateOnQuit = value },
     get hostStarted() { return hostStarted }, get navigated() { return navigated },
     get dialogShown() { return dialogShown }, get quitCompleted() { return quitCompleted },
     get policyBlocked() { return policyBlocked },
     get embeddedPolicy() { return embeddedPolicy },
     set embeddedPolicy(value: unknown) { embeddedPolicy = value },
+    get updateOrigin() { return updateOrigin },
+    set updateOrigin(value: string | undefined) { updateOrigin = value },
     get angelReturnTarget() { return angelReturnTarget },
     set angelReturnTarget(value: unknown) { angelReturnTarget = value },
     get angelManagedAccountTarget() { return angelManagedAccountTarget },
@@ -297,6 +303,7 @@ const harness = await vi.hoisted(async () => {
       pluginsEnabled = false
       closeWindowsOnQuit = false
       prepareUpdate = undefined
+      prepareUpdateOnQuit = undefined
       publishUpdate = undefined
       updateState = { phase: 'idle' }
       updateCheck.mockReset().mockImplementation(async () => updateState)
@@ -309,6 +316,7 @@ const harness = await vi.hoisted(async () => {
       navigated = deferred(); dialogShown = deferred(); quitCompleted = deferred()
       policyBlocked = deferred()
       embeddedPolicy = undefined
+      updateOrigin = undefined
       angelReturnTarget = undefined
       angelManagedAccountTarget = undefined
       app.getApplicationInfoForProtocol.mockReset()
@@ -364,6 +372,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...original, readFile: vi.fn((path: Parameters<typeof original.readFile>[0], encoding?: 'utf8') => {
     if (path === join('desktop-test-app', 'package.json')) {
       return Promise.resolve(JSON.stringify({ dshDesktopAppId: 'com.deepseek.dsh', dshMandatoryUpdatePolicy: harness.embeddedPolicy,
+        dshAngelUpdateOrigin: harness.updateOrigin,
         dshAngelReturnQualifiedTarget: harness.angelReturnTarget, dshAngelManagedAccountTarget: harness.angelManagedAccountTarget }))
     }
     return encoding === undefined ? original.readFile(path) : original.readFile(path, encoding)
@@ -400,10 +409,11 @@ vi.mock('../src/update-coordinator.ts', () => ({ DesktopUpdateCoordinator: class
   selectedChannel: 'nightly' | 'stable' = 'nightly'
   revision = 0
   configurationFailure: 'startup' | 'cleanup' | undefined
-  constructor(publish: (state: DesktopUpdateState) => DesktopUpdateState, beforeRestart: () => Promise<boolean>,
+  constructor(publish: (state: DesktopUpdateState) => DesktopUpdateState, beforeRestart: (mode: 'quit' | 'restart') => Promise<boolean>,
     _updater: unknown, _enabled: unknown, _version: unknown, _downloadResult: unknown, channel: 'nightly' | 'stable') {
     this.selectedChannel = channel
-    harness.prepareUpdate = beforeRestart
+    harness.prepareUpdate = () => beforeRestart('restart')
+    harness.prepareUpdateOnQuit = () => beforeRestart('quit')
     harness.publishUpdate = publish
   }
   async switchChannel(channel: 'nightly' | 'stable', persist: () => Promise<void>) {
@@ -420,6 +430,7 @@ vi.mock('../src/update-coordinator.ts', () => ({ DesktopUpdateCoordinator: class
     harness.publishUpdate(harness.updateState)
   }
   get state() { return harness.updateState }
+  get readyVersion() { return ['ready', 'error'].includes(harness.updateState.phase) ? harness.updateState.version : undefined }
   readonly check = harness.updateCheck
   readonly download = harness.updateDownload
   readonly install = harness.updateInstall
@@ -1875,6 +1886,44 @@ describe('desktop main startup', () => {
     host.exited.resolve()
     await harness.quitCompleted.promise
     expect(harness.trays[0]!.destroy).toHaveBeenCalledOnce()
+  })
+
+  it('Angel starts the on-quit update only after a normal application quit, not a tray close', async () => {
+    harness.updateOrigin = 'https://updates.example.test'
+    const host = await readyWorkspace()
+    harness.updateState = { phase: 'ready', version: '1.1.0' }
+    harness.windows[0]!.close()
+    expect(harness.updateInstall).not.toHaveBeenCalled()
+    expect(host.stop).not.toHaveBeenCalled()
+    harness.app.quit()
+    await host.stopping.promise
+    expect(harness.updateInstall).toHaveBeenCalledExactlyOnceWith('1.1.0', 0, 'quit')
+    host.exited.resolve()
+    await harness.quitCompleted.promise
+  })
+
+  it('Angel does not start the on-quit update if the user cancels the active-task warning', async () => {
+    harness.updateOrigin = 'https://updates.example.test'
+    const host = await readyWorkspace()
+    harness.updateState = { phase: 'ready', version: '1.1.0' }
+    host.inspectQuit.mockResolvedValueOnce({ activeTasks: true, scheduledTasks: false })
+    harness.app.quit()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(harness.dialog.showMessageBox).toHaveBeenCalledOnce()
+    expect(harness.updateInstall).not.toHaveBeenCalled()
+    expect(host.stop).not.toHaveBeenCalled()
+  })
+
+  it('Angel refuses installer preparation when Host graceful shutdown fails', async () => {
+    harness.updateOrigin = 'https://updates.example.test'
+    const host = await readyWorkspace()
+    const prepare = harness.prepareUpdateOnQuit()
+    const outcome = prepare.then(() => undefined, (error: unknown) => error)
+    await host.stopping.promise
+    host.exited.reject(new DesktopHostUncleanExitError('Task teardown failed'))
+    expect(await outcome).toMatchObject({ kind: 'stop-failed' })
+    expect(host.updateTasks.mock.calls).toEqual([['lock']])
+    expect(harness.hosts).toHaveLength(1)
   })
 
   it('routes closing through the tray confirmation and keeps the Host running', async () => {

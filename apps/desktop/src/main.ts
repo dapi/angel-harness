@@ -13,6 +13,7 @@ import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import {
   app,
+  autoUpdater as nativeUpdater,
   BrowserWindow,
   clipboard,
   dialog,
@@ -42,6 +43,8 @@ import type { DesktopMessages } from './locale.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
 import { desktopUpdateChannel } from './update-channel.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
+import { checkDesktopUpdateAdmission, desktopUpdateOrigin } from './update-admission.ts'
+import { stageMacUpdateOnQuit } from './updates/electron-updater/stage-mac-quit.ts'
 import { prepareDesktopUpdateWindow } from './update-window.ts'
 import { DesktopCommandManager } from './command-management.ts'
 import { serveWebDocument, forwardWebRequest, removeLegacyHostCookies } from './web-document.ts'
@@ -442,12 +445,15 @@ async function main(): Promise<void> {
   // NSIS passes --updated when it launches the application after installation.
   let raiseAfterUpdate = process.platform === 'win32' && process.argv.includes('--updated')
   let shellInstallerOwnsQuit = false
+  let updateQuit: Promise<void> | undefined
   let requireCleanStop = false
   let updateStoppedHost = false
   let updateStopFailure: DesktopHostUncleanExitError | undefined
   let updateState: DesktopUpdateState = { phase: 'idle' }
   let channelState: DesktopChannelState | undefined
+  let angelUpdateEnabled = false
   const updatePresentation = (state: DesktopUpdateState) => ({ ...presentDesktopUpdate(state),
+    ...(angelUpdateEnabled ? { installOnQuit: true as const } : {}),
     ...(channelState?.error === undefined ? {} : { configurationError: channelState.error }) })
   const systemLanguages = app.getPreferredSystemLanguages()
   let locale = windowsLanguage === undefined
@@ -481,6 +487,10 @@ async function main(): Promise<void> {
     finally { ordinaryDialogs.delete(controller) }
   }
   const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
+  const updateOrigin = app.isPackaged ? desktopUpdateOrigin(manifest) : undefined
+  const angelUpdateTarget = updateOrigin !== undefined && (process.platform === 'darwin' || process.platform === 'win32')
+    && (process.arch === 'arm64' || process.arch === 'x64') ? { channel: 'stable', platform: process.platform, arch: process.arch } as const : undefined
+  angelUpdateEnabled = angelUpdateTarget !== undefined
   const managedAngelAccount = app.isPackaged && process.platform === 'darwin' && process.arch === 'arm64'
     && process.env.DSH_DESKTOP_DEV_APP !== '1' && typeof manifest === 'object' && manifest !== null
     && 'dshAngelManagedAccountTarget' in manifest && manifest.dshAngelManagedAccountTarget === 'mac-arm64'
@@ -659,11 +669,24 @@ async function main(): Promise<void> {
   const publishUpdate = (state: DesktopUpdateState): DesktopUpdateState => {
     updateJournal?.state(state)
     updateState = state
+    if (channelState?.angelStable === true && channelState.lastCheckedAt !== updates.lastSuccessfulCheckAt
+      && updates.lastSuccessfulCheckAt !== undefined) {
+      publishChannel({ ...channelState, lastCheckedAt: updates.lastSuccessfulCheckAt })
+    }
     mandatoryUI?.sync()
     for (const window of BrowserWindow.getAllWindows()) {
       window.webContents.send(DESKTOP_IPC.updatesPresentation, updatePresentation(state))
     }
     if (state.phase === 'error' && state.failedOperation !== 'check' && state.failedOperation !== 'configuration') {
+      if (state.failedOperation === 'install' && updateQuit !== undefined) {
+        console.warn('desktop update: installation on quit did not complete', state.message)
+        if (shellInstallerOwnsQuit) {
+          shellInstallerOwnsQuit = false
+          finishQuit()
+        }
+        return state
+      }
+      if (state.failedOperation === 'download' && angelUpdateTarget !== undefined && !isMandatory()) return state
       if (state.failedOperation === 'install' && fileDragStopped && !quitting) {
         fileDragCleanups.add(installFileDrag())
         fileDragStopped = false
@@ -724,44 +747,52 @@ async function main(): Promise<void> {
     return startup
   }
 
-  const packagedChannel = desktopUpdateChannel(manifest)
+  const packagedChannel = angelUpdateTarget === undefined ? desktopUpdateChannel(manifest) : 'stable'
   const channelSettings = new DesktopUpdateSettings(app.getPath('userData'), packagedChannel)
-  const initialChannel = await channelSettings.load()
+  const initialChannel = angelUpdateTarget === undefined ? await channelSettings.load() : { kind: 'ready', channel: packagedChannel } as const
   channelState = { channel: initialChannel.kind === 'ready' ? initialChannel.channel : null,
     packagedChannel, changing: false,
+    ...(angelUpdateEnabled ? { angelStable: true as const, installedVersion: app.getVersion() } : {}),
     ...(initialChannel.kind === 'error' ? { error: configurationFailure(initialChannel.error) } : {}) }
   const updateChannel = initialChannel.kind === 'ready' ? initialChannel.channel : packagedChannel
   const updates = new DesktopUpdateCoordinator(
     publishUpdate,
-    async () => {
+    async (mode) => {
       await commandManager.idle()
       await workspaceRecovery
       await startup?.catch(() => undefined)
       const host = backend.host
       if (host === undefined) throw new DesktopUpdatePreparationError('tasks-unavailable', locale.messages.updateTasksUnavailable)
-      const active = await host.updateTasks('inspect')
-      const parent = currentDialogWindow()
-      if (parent === undefined || !await prepareDesktopUpdateWindow(parent, locale.messages.updateFullscreenTimeout)) return false
-      const ready = desktopUpdateReadyConfirmation(locale.messages, updates.state.version ?? '', process.platform)
-      const confirmation: Electron.MessageBoxOptions = {
-        type: active ? 'warning' : 'info', title: locale.messages.updateTitle,
-        message: active ? locale.messages.updateActiveTasks : ready.message,
-        detail: active ? locale.messages.updateActiveTasksDetail : ready.detail,
-        buttons: active ? [locale.messages.updateStopTasks, locale.messages.updateLater] : [locale.messages.installAndRestart],
-        defaultId: 1, cancelId: 1,
+      const active = mode === 'restart' && await host.updateTasks('inspect')
+      if (mode === 'restart') {
+        const parent = currentDialogWindow()
+        if (parent === undefined || !await prepareDesktopUpdateWindow(parent, locale.messages.updateFullscreenTimeout)) return false
+        const ready = desktopUpdateReadyConfirmation(locale.messages, updates.state.version ?? '', process.platform)
+        const confirmation: Electron.MessageBoxOptions = {
+          type: active ? 'warning' : 'info', title: locale.messages.updateTitle,
+          message: active ? locale.messages.updateActiveTasks : ready.message,
+          detail: active ? locale.messages.updateActiveTasksDetail : ready.detail,
+          buttons: active ? [locale.messages.updateStopTasks, locale.messages.updateLater] : [locale.messages.installAndRestart],
+          defaultId: 1, cancelId: 1,
+        }
+        if (isMandatory()) {
+          if (!await mandatoryUI?.confirm(updates.state.version ?? '', active)) return false
+        } else {
+          const result = await updateDialog.show(parent, confirmation)
+          if (result.response !== 0 || isMandatory()) return false
+        }
+        // The update lock also rejects analytics intake.
+        await track('desktop_upgrade_install_restart_click', {})
       }
-      if (isMandatory()) {
-        if (!await mandatoryUI?.confirm(updates.state.version ?? '', active)) return false
-      } else {
-        const result = await updateDialog.show(parent, confirmation)
-        if (result.response !== 0 || isMandatory()) return false
-      }
-      // The update lock rejects new HTTP requests, including analytics intake.
-      await track('desktop_upgrade_install_restart_click', {})
+      if (mode === 'quit' && (quitting || sessionEnding || skipQuitConfirmation)) return false
       if (backend.host !== host) throw new DesktopUpdatePreparationError('tasks-unavailable', locale.messages.updateTasksUnavailable)
       try {
         const stillActive = await host.updateTasks('lock')
         if (stillActive && !active) throw new DesktopUpdatePreparationError('tasks-changed', locale.messages.updateTasksChanged)
+        if (mode === 'quit' && (sessionEnding || skipQuitConfirmation)) {
+          await host.updateTasks('unlock')
+          return false
+        }
         mandatoryUI?.preparingRestart(stillActive)
         // The embedded Platform document holds credentials issued by the Host that is about to stop.
         await platformView.closeAndWait()
@@ -775,7 +806,7 @@ async function main(): Promise<void> {
         if (stopFailure !== undefined) throw new DesktopUpdatePreparationError('stop-failed', locale.messages.updateStopFailed, stopFailure.message)
         await operationJournal?.drain(500)
         updateJournal?.action('install-confirmed')
-        shellInstallerOwnsQuit = true
+        if (mode === 'restart' && !angelUpdateEnabled) shellInstallerOwnsQuit = true
       } catch (error) {
         operationReportsStopping = shuttingDown
         operationReportStop = undefined
@@ -788,7 +819,18 @@ async function main(): Promise<void> {
     },
     undefined, undefined, undefined,
     (success, reason) => { void track('desktop_upgrade_download_result', { is_success: success, ...reason === undefined ? {} : { error_reason: reason } }) },
-    updateChannel,
+    updateChannel, undefined,
+    updateOrigin === undefined || angelUpdateTarget === undefined ? undefined : {
+      origin: updateOrigin,
+      admit: async (version) => {
+        const decision = await checkDesktopUpdateAdmission(updateOrigin, { ...angelUpdateTarget, version }, 3_000)
+        return quitting || sessionEnding || skipQuitConfirmation ? 'unavailable' : decision
+      },
+      failureMessage: failure => failure === 'revoked' ? locale.messages.updateRevoked : locale.messages.updateInstallNetworkFailed,
+      mayHandoff: mode => !quitting && (mode === 'restart' || (!sessionEnding && !skipQuitConfirmation)),
+      onDelegatingQuit: () => { shellInstallerOwnsQuit = true },
+      ...(angelUpdateTarget.platform === 'darwin' ? { stageOnQuit: () => stageMacUpdateOnQuit(nativeUpdater, 15_000) } : {}),
+    },
   )
 
   if (initialChannel.kind === 'error') updates.suspendConfiguration(initialChannel.error.path)
@@ -801,18 +843,24 @@ async function main(): Promise<void> {
     return state
   }
 
-  const updateSchedule = new DesktopUpdateSchedule(updates, resolveDesktopUpdateScheduleConfig(process.env))
+  const updateSchedule = new DesktopUpdateSchedule(updates,
+    resolveDesktopUpdateScheduleConfig(process.env, angelUpdateTarget !== undefined),
+    undefined, undefined, angelUpdateTarget === undefined ? undefined : (version) => {
+      if (quitting || updateQuit !== undefined || isMandatory()) return
+      const revision = updates.revision
+      void updates.download(version, revision).catch((error: unknown) => { console.error(error) })
+    })
 
   const downloadUpdate = async (version: string, revision = updates.revision): Promise<DesktopUpdateState> => {
     void track('desktop_upgrade_click', {})
     updateJournal?.action('download-requested')
     const state = await updates.download(version, revision)
+    if (angelUpdateTarget !== undefined) return state
     if (state.phase !== 'ready' || quitting) return state
     // Only a completed user-driven download opens this prompt; cancelling installation does not reopen it.
     // A confirmation on a hidden window would go unseen, so it waits for the next show; the mandatory
     // flow keeps its own taskbar and Dock attention instead.
     if (!isMandatory()) await windowShown()
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- A quit can begin while the show is awaited.
     if (quitting) return state
     return updates.install(version, revision)
   }
@@ -959,6 +1007,7 @@ async function main(): Promise<void> {
     assertProductSender(event)
     if (!isDesktopUpdateChannel(channel)) throw new Error('desktop update: unsupported channel')
     if (channelState === undefined) throw new Error('desktop update: settings are not initialized')
+    if (angelUpdateTarget !== undefined) return { kind: 'unchanged', state: channelState }
     channelRequests++
     publishChannel({ ...channelState, changing: true })
     try {
@@ -1006,6 +1055,10 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.updatesOpen, async (event) => {
     assertProductSender(event)
     await openUpdatePrompt()
+  })
+  ipcMain.handle(DESKTOP_IPC.updatesCheck, async (event) => {
+    assertProductSender(event)
+    await openUpdatePrompt(true)
   })
 
   let configurationPrompt: Promise<void> | undefined
@@ -1108,10 +1161,31 @@ async function main(): Promise<void> {
           return
         }
         if (state.phase === 'ready' || (state.phase === 'error' && state.failedOperation === 'install')) {
+          if (angelUpdateTarget !== undefined && manual) {
+            await ordinaryMessageBox({ type: 'info', title: locale.messages.updateCheckTitle,
+              message: state.phase === 'ready'
+                ? formatDesktopMessage(locale.messages.updateDownloadedTitle, { version: state.version ?? '' })
+                : desktopUpdateErrorSummary(state, locale.messages),
+              detail: state.phase === 'ready' ? locale.messages.updateOnQuit : state.message ?? '' })
+            return
+          }
+          if (angelUpdateTarget !== undefined && updates.readyVersion === undefined) {
+            await updateSchedule.check(true)
+            return
+          }
           if (state.version !== undefined) {
             failedOperation = 'install'
-            await showUpdateFailure(await updates.install(state.version, revision))
+            if (updates.readyVersion === state.version) await showUpdateFailure(await updates.install(state.version, revision))
           }
+          return
+        }
+        if (angelUpdateTarget !== undefined && manual && state.phase === 'available') {
+          await ordinaryMessageBox({ type: 'info', title: locale.messages.updateCheckTitle,
+            message: formatDesktopMessage(locale.messages.updateAvailable, { version: state.version ?? '' }) })
+          return
+        }
+        if (angelUpdateTarget !== undefined && manual && state.phase === 'error' && state.failedOperation === 'download') {
+          await showUpdateFailure(state)
           return
         }
         if (state.phase !== 'available' && !(state.phase === 'error' && state.failedOperation === 'download')) return
@@ -1563,7 +1637,8 @@ async function main(): Promise<void> {
     if (process.platform !== 'darwin') app.quit()
   })
   if (process.platform !== 'win32') powerMonitor.on('shutdown', () => { sessionEnding = true })
-  const finishQuit = (): void => {
+  function finishQuit(): void {
+    if (quitting) return
     quitting = true
     shuttingDown = true
     updateJournal?.action('quit-requested')
@@ -1586,6 +1661,21 @@ async function main(): Promise<void> {
     ].map(cleanup => cleanup.catch((error: unknown) => { console.error(error) })))
       .then(() => { app.quit() })
   }
+  const finishApprovedQuit = (): void => {
+    if (quitting || updateQuit !== undefined) return
+    const version = updates.readyVersion
+    if (angelUpdateTarget === undefined || version === undefined || updates.installing || sessionEnding || skipQuitConfirmation) {
+      finishQuit()
+      return
+    }
+    const install = updates.install(version, updates.revision, 'quit')
+    updateQuit = install.then(() => {
+      if (!updates.installerOwnsQuit) finishQuit()
+    }, (error: unknown) => {
+      console.warn('desktop update: installation on quit did not complete', error)
+      finishQuit()
+    })
+  }
   app.on('before-quit', (event) => {
     if (shellInstallerOwnsQuit) {
       shuttingDown = true
@@ -1602,9 +1692,10 @@ async function main(): Promise<void> {
     if (quitting) return
     event.preventDefault()
     if (skipQuitConfirmation || sessionEnding) { finishQuit(); return }
+    if (updateQuit !== undefined || (angelUpdateEnabled && updates.installing)) return
     void quitConfirmation.confirm().then((approved) => {
       if (quitting || shellInstallerOwnsQuit) return
-      if (approved) { finishQuit(); return }
+      if (approved) { finishApprovedQuit(); return }
       // A quit that started from closing the welcome window destroyed it; a cancelled quit needs it back.
       if (!enteredWorkspace && !recovery.active) void showWelcome().catch((error: unknown) => { reportFatal(error, 'main') })
     }).catch((error: unknown) => { console.error(error); if (!quitting && !shellInstallerOwnsQuit) finishQuit() })

@@ -10,6 +10,7 @@ import css from './DesktopChannelRow.module.css'
 export interface DesktopChannelRowInjected {
   hooks: { channel: DesktopChannelSource['store'] }
   select(channel: DesktopUpdateChannel): Promise<void>
+  check(): Promise<void>
 }
 
 /**
@@ -17,12 +18,28 @@ export interface DesktopChannelRowInjected {
  * @param props - Shell observation, selection action and localized copy.
  * @returns The General settings row.
  */
-export function DesktopChannelRow({ useChannel, select, t }:
+export function DesktopChannelRow({ useChannel, select, check, t }:
   PropsRuntime<'settings.general.item'> & PropsLocale<'settings'> & InjectFace<DesktopChannelRowInjected>) {
   const { state, failed, pending } = useChannel(value => value)
   const [open, setOpen] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [checkFailed, setCheckFailed] = useState(false)
   const busy = pending !== undefined || state?.changing === true
   const channel = pending ?? state?.channel
+  if (state?.angelStable === true) return <div className={css.row} role="group" aria-label={t('desktop.angel.title')}>
+    <div className={css.rowText}>
+      <div className={css.title}>{t('desktop.angel.title')}</div>
+      <div className={css.description}>{t('desktop.angel.channel', { version: state.installedVersion ?? '' })}</div>
+      <div className={css.description}>{state.lastCheckedAt === undefined ? t('desktop.angel.notChecked')
+        : t('desktop.angel.checked', { time: new Date(state.lastCheckedAt).toLocaleString() })}</div>
+      {checkFailed && <div role="alert">{t('desktop.update.checkFailed')}</div>}
+    </div>
+    <button type="button" className={css.selector} disabled={checking} aria-busy={checking} onClick={() => {
+      setChecking(true)
+      setCheckFailed(false)
+      void check().catch(() => { setCheckFailed(true) }).finally(() => { setChecking(false) })
+    }}>{t(checking ? 'desktop.update.checking' : 'desktop.angel.check')}</button>
+  </div>
   return <div className={css.row} role="group" aria-label={t('desktop.channel.title')}>
     <div className={css.rowText}>
       <div className={css.title}>{t('desktop.channel.title')}</div>

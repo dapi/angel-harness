@@ -11,6 +11,20 @@ import { DesktopUpdatePreparationError, downloadFailureDetails } from './update-
 import type { DesktopUpdateChannel } from './update-channel.ts'
 import { selectUpdateChannel } from './updates/electron-updater/channel.ts'
 import { discardDesktopUpdate } from './updates/electron-updater/discard.ts'
+import type { DesktopUpdateAdmission } from './update-admission.ts'
+
+/** Whether the approved installation should reopen the application. */
+export type DesktopUpdateInstallMode = 'restart' | 'quit'
+
+/** Angel's pre-handoff policy and optional native quit staging. */
+export interface DesktopUpdateInstallPolicy {
+  readonly origin?: string
+  readonly admit: (version: string) => Promise<DesktopUpdateAdmission>
+  readonly failureMessage: (failure: Exclude<DesktopUpdateAdmission, 'allowed'>) => string
+  readonly mayHandoff?: (mode: DesktopUpdateInstallMode) => boolean
+  readonly stageOnQuit?: () => Promise<void>
+  readonly onDelegatingQuit?: () => void
+}
 
 const { autoUpdater } = electronUpdater
 
@@ -28,6 +42,8 @@ export class DesktopUpdateCoordinator {
   private checkOperation: Promise<DesktopUpdateState> | undefined
   private downloadOperation: Promise<DesktopUpdateState> | undefined
   private installOperation: Promise<DesktopUpdateState> | undefined
+  private delegatedQuit = false
+  private checkedAt: number | undefined
 
   private readonly onProgress = (progress: ProgressInfo): void => {
     if (this.downloadGeneration !== this.generation || this.downloadOperation === undefined || this.downloaded) return
@@ -49,23 +65,25 @@ export class DesktopUpdateCoordinator {
 
   /**
    * @param publish - Receives observable states for every Desktop window.
-   * @param beforeRestart - Completes task authorization, admission locking, and owned-process shutdown.
+   * @param beforeRestart - Completes task authorization, admission locking, and owned-process shutdown for the selected mode.
    * @param updater - Process-owned Electron updater, replaceable at the network/platform test boundary.
    * @param enabled - Whether this process has a packaged update source.
    * @param currentVersion - Actual installed application version.
    * @param channel - Installed package channel; omitted test/local callers retain nightly.
    * @param discard - Clears settled library targets and platform resources before another channel is used.
    * @param downloadResult - Once per completed download attempt, including platform preparation failures.
+   * @param installPolicy - Angel authorization and native staging, absent for the legacy Desktop path.
    */
   constructor(
     private readonly publish: (state: DesktopUpdateState) => DesktopUpdateState,
-    private readonly beforeRestart: () => Promise<boolean>,
+    private readonly beforeRestart: (mode: DesktopUpdateInstallMode) => Promise<boolean>,
     private readonly updater: AppUpdater = autoUpdater,
     private readonly enabled: () => boolean = () => app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml')),
     private readonly currentVersion: () => string = () => app.getVersion(),
     private readonly downloadResult?: (success: boolean, reason?: string) => void,
     private channel: DesktopUpdateChannel = 'nightly',
     private readonly discard: (updater: AppUpdater) => Promise<void> = discardDesktopUpdate,
+    private readonly installPolicy?: DesktopUpdateInstallPolicy,
   ) {
     if (updater === autoUpdater) {
       // electron-updater omits this internal transport property from its public declarations.
@@ -74,6 +92,7 @@ export class DesktopUpdateCoordinator {
       transportOwner.httpExecutor = new DesktopUpdateHttpExecutor(
         Number(process.env.DSH_DESKTOP_UPDATE_HTTP_IDLE_TIMEOUT_MS ?? 60_000),
         (authInfo, callback) => { updater.emit('login', authInfo, callback) },
+        installPolicy?.origin,
       )
     }
     this.updater.autoDownload = false
@@ -95,6 +114,15 @@ export class DesktopUpdateCoordinator {
 
   /** Revision captured by confirmations so channel changes invalidate old user actions. */
   get revision(): number { return this.generation }
+
+  /** Whether a manual or on-quit installation is preparing or has delegated to the installer. */
+  get installing(): boolean { return this.installOperation !== undefined || this.installerOwnsQuit }
+
+  /** A prepared package before native handoff; failures can be retried explicitly. */
+  get readyVersion(): string | undefined { return this.release.kind === 'downloaded' ? this.release.version : undefined }
+
+  /** Wall-clock time of the last valid feed response in this process. */
+  get lastSuccessfulCheckAt(): number | undefined { return this.checkedAt }
 
   /**
    * Suspend ordinary updates when settings or previous-target cleanup are invalid.
@@ -155,7 +183,8 @@ export class DesktopUpdateCoordinator {
   async check(manual = false): Promise<DesktopUpdateState> {
     this.assertLive()
     if (this.configurationError !== undefined || this.switching > 0
-      || this.downloadOperation !== undefined || this.installOperation !== undefined || this.downloaded) return this.current
+      || this.downloadOperation !== undefined || this.installOperation !== undefined || this.release.kind === 'handed-off'
+      || (this.downloaded && this.installPolicy === undefined)) return this.current
     if (!manual && this.current.phase === 'error' && this.current.failedOperation === 'download') return this.current
     this.checkOperation ??= Promise.resolve().then(() => this.doCheck())
       .finally(() => { this.checkOperation = undefined })
@@ -199,23 +228,51 @@ export class DesktopUpdateCoordinator {
   }
 
   /**
-   * Install a prepared target after a separate user confirmation.
+   * Install a prepared target after manual confirmation or an approved application quit.
    * @param version - Exact version displayed in the confirmation, never a renderer-selected URL.
    * @param revision - Revision captured when the confirmation began; omitted uses the current target.
+   * @param mode - Explicit restart by default; quit never requests relaunch.
    * @returns Installation handoff or a recoverable preparation error.
    */
-  async install(version: string, revision = this.generation): Promise<DesktopUpdateState> {
+  async install(version: string, revision = this.generation, mode: DesktopUpdateInstallMode = 'restart'): Promise<DesktopUpdateState> {
     this.assertLive()
     if (revision !== this.generation) return this.current
     if (this.configurationError !== undefined || this.switching > 0) throw new Error('desktop update: channel selection is not ready')
     if (!this.downloaded || this.downloadOperation !== undefined || version !== this.candidate) throw new Error('desktop update: confirmed target is not ready')
     this.installOperation ??= Promise.resolve().then(async () => {
-      this.setState({ phase: 'installing', version })
+      this.delegatedQuit = false
       try {
-        if (!await this.beforeRestart()) return this.setState({ phase: 'ready', version })
+        await this.checkOperation
+        if (revision !== this.generation || this.candidate !== version || !this.downloaded) return this.current
+        this.setState({ phase: 'installing', version })
+        if (mode === 'quit' && this.installPolicy === undefined) throw new Error('desktop update: installation on quit requires Angel authorization')
+        if (!await this.beforeRestart(mode)) return this.setState({ phase: 'ready', version })
+        if (this.installPolicy !== undefined) {
+          const decision = await this.installPolicy.admit(version)
+          this.assertLive()
+          if (decision !== 'allowed') {
+            if (decision === 'revoked') {
+              this.release = { kind: 'none' }
+              this.cancellation = undefined
+              await this.discard(this.updater)
+            }
+            return this.setState({ phase: 'error', version, failedOperation: 'install', message: this.installPolicy.failureMessage(decision) })
+          }
+        }
         this.assertLive()
+        if (this.installPolicy?.mayHandoff?.(mode) === false) return this.setState({ phase: 'ready', version })
+        if (mode === 'quit' && this.installPolicy?.stageOnQuit !== undefined) {
+          this.release = { kind: 'handed-off', version }
+          await this.installPolicy.stageOnQuit()
+          this.assertLive()
+          if (this.current.phase === 'error') return this.current
+          return this.current
+        }
         this.release = { kind: 'handed-off', version }
-        this.updater.quitAndInstall(true, true)
+        this.updater.autoRunAppAfterInstall = mode === 'restart'
+        this.delegatedQuit = true
+        this.installPolicy?.onDelegatingQuit?.()
+        this.updater.quitAndInstall(true, mode === 'restart')
         return this.current
       } catch (error) {
         if (this.current.phase === 'error' && this.current.failedOperation === 'install') return this.current
@@ -223,6 +280,11 @@ export class DesktopUpdateCoordinator {
       }
     }).finally(() => { this.installOperation = undefined })
     return this.installOperation
+  }
+
+  /** @returns Whether Windows delegated quit to its installer; macOS staging leaves quit with the shell. */
+  get installerOwnsQuit(): boolean {
+    return this.delegatedQuit && this.current.phase === 'installing'
   }
 
   /** Remove owned listeners and prevent pending library operations from publishing into closed UI. */
@@ -267,6 +329,7 @@ export class DesktopUpdateCoordinator {
 
   private async doCheck(): Promise<DesktopUpdateState> {
     const generation = this.generation
+    const ready = this.readyVersion
     try {
       this.assertLive()
       if (!this.enabled()) throw new Error('desktop update: this application has no packaged update source')
@@ -276,6 +339,16 @@ export class DesktopUpdateCoordinator {
       this.cancellation = result.cancellationToken
       const version = result.updateInfo.version
       if (valid(version) === null) throw new Error('desktop update: feed version is invalid')
+      this.checkedAt = Date.now()
+      if (ready !== undefined) {
+        if (result.isUpdateAvailable && version === ready) return this.setState({ phase: 'ready', version })
+        this.release = { kind: 'none' }
+        this.cancellation = undefined
+        await this.discard(this.updater)
+        if (generation !== this.generation || this.disposed) return this.current
+        // Discard retires the library's feed state too; read it again before a transfer.
+        return this.doCheck()
+      }
       this.release = result.isUpdateAvailable && gt(version, this.currentVersion())
         ? { kind: 'checked', version } : { kind: 'none' }
       return this.setState(this.candidate === undefined ? { phase: 'idle' } : { phase: 'available', version })

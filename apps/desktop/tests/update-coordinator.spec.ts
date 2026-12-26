@@ -4,6 +4,7 @@ import type { AppUpdater } from 'electron-updater'
 import { DESKTOP_HOST_PROTOCOL_VERSION } from '../src/host-protocol.ts'
 import { parseDesktopRelease } from '../src/release.ts'
 import type { DesktopUpdateState } from '../src/ipc.ts'
+import type { DesktopUpdateInstallPolicy } from '../src/update-coordinator.ts'
 import { DesktopUpdatePreparationError } from '../src/update-error.ts'
 import { zh } from '../src/locale.ts'
 
@@ -47,7 +48,8 @@ describe('desktop release metadata', () => {
 const coordinators: InstanceType<typeof DesktopUpdateCoordinator>[] = []
 afterEach(() => { for (const item of coordinators.splice(0)) item.dispose() })
 
-function fixture(channel: 'nightly' | 'stable' = 'nightly', version = '1.1.0-alpha.1', discard?: (updater: AppUpdater) => Promise<void>) {
+function fixture(channel: 'nightly' | 'stable' = 'nightly', version = '1.1.0-alpha.1', discard?: (updater: AppUpdater) => Promise<void>,
+  policy?: DesktopUpdateInstallPolicy) {
   const events = new EventEmitter()
   const checkForUpdates = vi.fn(async () => ({
     isUpdateAvailable: true,
@@ -66,13 +68,52 @@ function fixture(channel: 'nightly' | 'stable' = 'nightly', version = '1.1.0-alp
   const updater = Object.assign(events, { checkForUpdates, downloadUpdate, quitAndInstall }) as unknown as AppUpdater
   const coordinator = new DesktopUpdateCoordinator(
     (state) => { states.push(state); return state },
-    beforeRestart, updater, () => true, () => version, downloadResult, channel, discard,
+    beforeRestart, updater, () => true, () => version, downloadResult, channel, discard, policy,
   )
   coordinators.push(coordinator)
   return { coordinator, updater, events, states, checkForUpdates, downloadUpdate, quitAndInstall, beforeRestart, downloadResult }
 }
 
 describe('desktop update coordinator', () => {
+  it.each(['quit', 'restart'] as const)('authorizes the prepared version after task shutdown for %s', async (mode) => {
+    const admit = vi.fn(async () => 'allowed' as const)
+    const f = fixture('stable', undefined, undefined, { admit, failureMessage: failure => failure })
+    await f.coordinator.check()
+    await f.coordinator.download('1.1.0-rc.2')
+    expect(f.quitAndInstall).not.toHaveBeenCalled()
+    await f.coordinator.install('1.1.0-rc.2', f.coordinator.revision, mode)
+    expect(f.beforeRestart).toHaveBeenCalledWith(mode)
+    expect(admit).toHaveBeenCalledWith('1.1.0-rc.2')
+    expect(admit.mock.invocationCallOrder[0]).toBeGreaterThan(f.beforeRestart.mock.invocationCallOrder[0]!)
+    expect(f.quitAndInstall).toHaveBeenCalledExactlyOnceWith(true, mode === 'restart')
+    expect(f.updater.autoRunAppAfterInstall).toBe(mode === 'restart')
+    expect(f.updater.autoInstallOnAppQuit).toBe(false)
+  })
+
+  it.each(['revoked', 'unavailable'] as const)('does not hand off an %s package', async (decision) => {
+    const discard = vi.fn(async () => {})
+    const stageOnQuit = vi.fn(async () => {})
+    const f = fixture('stable', undefined, discard, { admit: async () => decision, failureMessage: failure => failure, stageOnQuit })
+    await f.coordinator.check()
+    await f.coordinator.download('1.1.0-rc.2')
+    expect(await f.coordinator.install('1.1.0-rc.2', f.coordinator.revision, 'quit')).toMatchObject({ phase: 'error', message: decision })
+    expect(f.coordinator.readyVersion).toBe(decision === 'revoked' ? undefined : '1.1.0-rc.2')
+    expect(discard).toHaveBeenCalledTimes(decision === 'revoked' ? 1 : 0)
+    expect(stageOnQuit).not.toHaveBeenCalled()
+    expect(f.quitAndInstall).not.toHaveBeenCalled()
+  })
+
+  it('leaves macOS quit with the shell after native staging', async () => {
+    const stageOnQuit = vi.fn(async () => {})
+    const f = fixture('stable', undefined, undefined, { admit: async () => 'allowed', failureMessage: failure => failure, stageOnQuit })
+    await f.coordinator.check()
+    await f.coordinator.download('1.1.0-rc.2')
+    await f.coordinator.install('1.1.0-rc.2', f.coordinator.revision, 'quit')
+    expect(stageOnQuit).toHaveBeenCalledOnce()
+    expect(f.coordinator.readyVersion).toBeUndefined()
+    expect(f.coordinator.installerOwnsQuit).toBe(false)
+    expect(f.quitAndInstall).not.toHaveBeenCalled()
+  })
   it.each(['stop-failed', 'fullscreen-timeout'] as const)('keeps safe %s diagnostics separate and clears them on an explicit retry', async (kind) => {
     const f = fixture()
     await f.coordinator.check()

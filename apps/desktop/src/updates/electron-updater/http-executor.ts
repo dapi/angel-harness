@@ -1,18 +1,34 @@
 /** Electron-native inactivity deadlines for updater checks, full downloads, and blockmap requests. */
 import { ElectronHttpExecutor } from 'electron-updater/out/electronHttpExecutor.js'
 import type { ClientRequest, IncomingMessage } from 'electron'
+import type { RequestOptions } from 'node:http'
 
 /** Retains electron-updater transport and proxy handling while bounding silent connections. */
 export class DesktopUpdateHttpExecutor extends ElectronHttpExecutor {
   /**
    * @param idleTimeoutMs - Maximum silence before headers or between response chunks, not a total download deadline.
    * @param proxyLogin - Existing updater login event forwarding.
+   * @param origin - Fixed Angel HTTPS origin; omitted for the legacy updater. Angel requests cannot redirect.
    */
-  constructor(private readonly idleTimeoutMs: number, proxyLogin?: ConstructorParameters<typeof ElectronHttpExecutor>[0]) {
+  constructor(private readonly idleTimeoutMs: number, proxyLogin?: ConstructorParameters<typeof ElectronHttpExecutor>[0],
+    private readonly origin?: string) {
     super(proxyLogin)
     if (!Number.isSafeInteger(idleTimeoutMs) || idleTimeoutMs < 1000 || idleTimeoutMs > 2_147_483_647) {
       throw new Error('desktop update: HTTP idle timeout must be an integer from 1000 through 2147483647')
     }
+  }
+
+  override createRequest(options: RequestOptions, callback: (response: IncomingMessage) => void): ClientRequest {
+    if (this.origin === undefined) return super.createRequest(options, callback)
+    const hostname = options.hostname
+    if (hostname === undefined || options.protocol !== 'https:'
+      || new URL(`https://${hostname}${options.port === undefined ? '' : `:${options.port}`}`).origin !== this.origin) {
+      throw new Error('desktop update: request outside the packaged Angel origin')
+    }
+    // Electron's error mode prevents differential requests from following redirects directly.
+    const headers = Object.fromEntries(Object.entries(options.headers ?? {}).filter(([name]) => name.toLowerCase() !== 'host'))
+    const fixedOptions = { ...options, headers, host: hostname, redirect: 'error' }
+    return super.createRequest(fixedOptions, callback)
   }
 
   override addErrorAndTimeoutHandlers(request: ClientRequest, reject: (error: Error) => void): void {

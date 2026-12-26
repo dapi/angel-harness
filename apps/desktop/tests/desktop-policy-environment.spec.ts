@@ -47,14 +47,27 @@ it('rejects login origins in production', () => {
     .toThrow('must not configure allowedAuthOrigins')
 })
 
-it.each([{ unsigned: true }, { prepareOnly: true }, {}])('requires policy outside local macOS builds in %j', (options) => {
+it.each([{ unsigned: true }, { prepareOnly: true }, {}])('requires policy outside unsigned local builds in %j', (options) => {
   for (const platform of ['win32', 'darwin'] as const) {
-    if (platform === 'darwin' && options.unsigned) {
+    if (options.unsigned) {
       expect(() => { validateDesktopPackageEnvironment({ DSH_DESKTOP_APP_ID: 'com.example.test' }, { platform, arch: 'x64' }, options) })
         .not.toThrow()
       continue
     }
     expect(() => { validateDesktopPackageEnvironment({ DSH_DESKTOP_APP_ID: 'com.example.test' }, { platform, arch: 'x64' }, options) })
       .toThrow('DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN')
+  }
+})
+
+it.each(['test', 'production'])('pins anonymous Angel policy to the %s release feed', (deployment) => {
+  const origin = 'https://updates.example.test'
+  const env = { ANGEL_DESKTOP_UPDATE_ORIGIN: origin, DSH_DESKTOP_AUTO_UPDATE_ENV: deployment }
+  expect(resolveDesktopPolicyEnvironment(env)).toEqual({ origin, allowedPageOrigins: [origin], authentication: 'anonymous' })
+  const other = 'https://other.example.test'
+  const name = deployment === 'test' ? 'DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN' : 'DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN'
+  expect(() => resolveDesktopPolicyEnvironment({ ...env, [name]: other })).toThrow('same origin')
+  for (const settings of [{ allowedPageOrigins: [other] }, { allowedAuthOrigins: [other] }]) {
+    expect(() => resolveDesktopPolicyEnvironment({ ...env, DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify(settings) }))
+      .toThrow('same-origin')
   }
 })
