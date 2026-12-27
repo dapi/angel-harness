@@ -28,8 +28,16 @@ describe('Electron updater inactivity deadline', () => {
     expect(() => executor.createRequest({ hostname: 'updates.example.test', protocol: 'https:', port: 8443,
       headers: { Host: 'another.example.test', Range: 'bytes=0-1' } }, callback)).toThrow('transport boundary')
     expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      redirect: 'error', host: 'updates.example.test', headers: { Range: 'bytes=0-1' },
+      redirect: 'error', host: 'updates.example.test:8443', headers: { Range: 'bytes=0-1' },
     }), callback)
+  })
+  it('uses the packaged authority for HTTPS on the default port', () => {
+    const create = vi.spyOn(ElectronHttpExecutor.prototype, 'createRequest').mockImplementation(() => { throw new Error('transport boundary') })
+    const executor = new DesktopUpdateHttpExecutor(1000, undefined, 'https://updates.example.test')
+    expect(() => executor.createRequest({
+      protocol: 'https:', hostname: 'updates.example.test', host: 'unexpected.example.test:9443', port: 443,
+    }, vi.fn())).toThrow('transport boundary')
+    expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ host: 'updates.example.test' }), expect.any(Function))
   })
   it('aborts a request that never receives headers without waiting for a Node socket event', async () => {
     const { request, reject } = fixture()

@@ -27,7 +27,8 @@ export class DesktopUpdateHttpExecutor extends ElectronHttpExecutor {
     }
     // Electron's error mode prevents differential requests from following redirects directly.
     const headers = Object.fromEntries(Object.entries(options.headers ?? {}).filter(([name]) => name.toLowerCase() !== 'host'))
-    const fixedOptions = { ...options, headers, host: hostname, redirect: 'error' }
+    // Electron uses host verbatim and ignores the separate port when host is set.
+    const fixedOptions = { ...options, headers, host: new URL(this.origin).host, redirect: 'error' }
     return super.createRequest(fixedOptions, callback)
   }
 
