@@ -7,6 +7,7 @@ import { LlmAdapter, LlmError, type GenerateOptions, type StreamChunk } from '@d
 import { AccountDomain, OpenIdDriver } from './domain.ts'
 import { KeychainGrantStore, PassGrantStore, type SecureStore } from './secure-store.ts'
 import { accountRemoteInfo } from './remote-info.ts'
+import { angelPromptMessages } from './prompt-order.ts'
 import { parseAngelModelCatalog } from './model-catalog.ts'
 import type {} from '@deepseek-ai/dsh-typert-registry'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
@@ -157,6 +158,7 @@ export default class AngelAccount extends TypertRemoteService {
               throw new LlmError('Angel account changed. Retry after signing in.', 'MISSING_CREDENTIAL')
             return bound.stream({
               ...options,
+              messages: angelPromptMessages(options.messages),
               signal: AbortSignal.any([lease.signal, ...(options.signal ? [options.signal] : [])]),
             })
           },
@@ -167,6 +169,7 @@ export default class AngelAccount extends TypertRemoteService {
         const lease = await account().authorize(inferenceOrigin + '/v1/chat/completions')
         yield* adapter.stream({
           ...options,
+          messages: angelPromptMessages(options.messages),
           signal: AbortSignal.any([lease.signal, ...(options.signal ? [options.signal] : [])]),
         })
       }

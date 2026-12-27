@@ -43,7 +43,7 @@ Indirectly, through authorization and selection of an LLM provider without addin
 
 #### KV Cache effect
 
-The account layer adds no request prefix. Changing the selected gateway model or account can change provider-owned request handling; provider cache availability is not guaranteed by account state.
+For Angel model requests, the adapter moves runtime context and the skill catalog immediately following the opening user message ahead of that message. It applies the same order on replay so new chats can reuse a common prompt prefix. The saved conversation and later turns keep their original order. Changing the selected gateway model or account can change provider-owned request handling; provider cache availability is not guaranteed by account state.
 
 ## Known Limitations and Deferred Work
 
