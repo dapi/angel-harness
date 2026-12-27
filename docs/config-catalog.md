@@ -229,7 +229,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-angel-account`
 
 - `inject`: `llm` · `typert`
-- `source`: [`packages/bundle/angel-account/src/index.ts:17`](../packages/bundle/angel-account/src/index.ts)
+- `source`: [`packages/bundle/angel-account/src/index.ts:18`](../packages/bundle/angel-account/src/index.ts)
 
 ```ts config-catalog
 interface Config {
