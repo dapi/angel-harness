@@ -21,13 +21,14 @@ function fixture(): { root: string; file: string; cache: string; signer: MacOSCa
 }
 it('reuses verified bytes without sharing mutable cache storage', async () => {
   const { file, cache, signer } = fixture()
+  const originalMode = lstatSync(file).mode & 0o777
   expect(await cachedMacOSSignature(file, cache, signer)).toBe(false)
   writeFileSync(file, 'original')
   expect(await cachedMacOSSignature(file, cache, signer)).toBe(true)
   expect(signer.sign).toHaveBeenCalledTimes(1)
   expect(signer.verify).toHaveBeenCalledTimes(2)
   expect(readFileSync(file, 'utf8')).toBe('original:signed')
-  if (process.platform !== 'win32') expect(lstatSync(file).mode & 0o777).toBe(0o755)
+  if (process.platform !== 'win32') expect(lstatSync(file).mode & 0o777).toBe(originalMode)
   writeFileSync(file, 'later mutation')
   writeFileSync(file, 'original')
   expect(await cachedMacOSSignature(file, cache, signer)).toBe(true)

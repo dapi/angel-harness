@@ -15,3 +15,10 @@ export function withMacOSSigningKeychain(
   action: (environment: NodeJS.ProcessEnv) => Promise<void>,
   run?: (command: string, args: string[]) => string,
 ): Promise<void>
+
+/** Use an exact certificate in a temporary keychain for internal pilot signing. */
+export function withPilotSigningKeychain(
+  environment: NodeJS.ProcessEnv,
+  fingerprint: string,
+  action: (environment: NodeJS.ProcessEnv) => Promise<void>,
+): Promise<void>

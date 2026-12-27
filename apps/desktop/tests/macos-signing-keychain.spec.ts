@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { withMacOSSigningKeychain } from '../scripts/macos-signing-keychain.mjs'
+import { withMacOSSigningKeychain, withPilotSigningKeychain } from '../scripts/macos-signing-keychain.mjs'
 
 const environment = { CSC_LINK: '/signing.p12', CSC_KEY_PASSWORD: 'export-secret', DSH_DESKTOP_MACOS_SIGNING_IDENTITY: 'Example (TEAMID1234)' }
 const USER_KEYCHAINS = ['/Users/example/Library/Keychains/login.keychain-db', '/Library/Keychains/System.keychain']
@@ -65,5 +65,13 @@ describe('temporary macOS signing identity', () => {
     ])
     expect(new Set(paths).size).toBe(2)
     expect(paths.every(path => !existsSync(dirname(path)))).toBe(true)
+  })
+})
+
+describe('Angel pilot signing', () => {
+  it.each(['-', '', 'Developer ID Application: Example', '0'.repeat(39), 'A'.repeat(41)])('refuses ambiguous identity %s before import', async (identity) => {
+    const action = vi.fn()
+    await expect(withPilotSigningKeychain(environment, identity, action)).rejects.toThrow('Invalid pilot signing identity')
+    expect(action).not.toHaveBeenCalled()
   })
 })

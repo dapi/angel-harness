@@ -2,6 +2,24 @@
 
 Private derivative of DeepSeek Harness. Upstream history and MIT license are retained; `upstream` points to the original repository.
 
+## Internal macOS pilot signing
+
+Use the same signing identity for successive pilot builds. On the signing Mac, build the normal ad-hoc ARM64 app first, then run from the repository root with a new output directory and an increasing internal build number.
+
+```sh
+pnpm --dir apps/desktop run package:mac:arm64:unsigned
+desktop="$PWD/apps/desktop/.desktop-build/targets/mac-arm64"
+pnpm --dir apps/desktop run package:mac:arm64:pilot \
+  "$desktop/unsigned-artifacts/mac-arm64/Angel Harness.app" \
+  "$desktop/pilot-603" 603
+```
+
+The pilot command copies the app, sets CFBundleVersion, signs nested code, the app and the DMG, and prints the image SHA-256. It keeps the product version and bundle ID. Use the signed image from the new output directory. The original unsigned image remains unchanged.
+
+The signer reads the encrypted PKCS#12 and its password from one private pass entry on the build host. Only the public certificate fingerprints are pinned in the script. Keep the key off test machines. Serialize packaging jobs on the same macOS account because the temporary signing keychain changes the user search list during signing.
+
+On upgrade, verify the DMG digest and the pinned signature before opening it. Compare `codesign -d -r-` for the two apps and check the account and a real model request after replacing the app. Expect Keychain approval for the Angel OAuth item when the code hash changes. In the 0.1.6 pilot, builds 601 and 602 had identical designated requirements, yet macOS checked a separate Keychain partition by CDHash and prompted once on upgrade. A second launch of 602 restored the account without prompting. Keep Keychain protections enabled. This identity does not provide Apple notarization or qualify builds for the public update channel.
+
 ## Intended release
 
 - macOS Apple Silicon, ad-hoc signed application / unsigned DMG, without Apple notarization.

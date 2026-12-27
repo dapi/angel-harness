@@ -46,6 +46,26 @@ function readUserKeychains(run) {
  * @returns {Promise<void>} Resolves after work and cleanup; rejects on setup, work, or cleanup failure.
  */
 export async function withMacOSSigningKeychain(environment, action, run = execute) {
+  return withSigningIdentity(environment, action, run, `Developer ID Application: ${environment.DSH_DESKTOP_MACOS_SIGNING_IDENTITY}`, ['--timestamp', '--options', 'runtime'])
+}
+
+/** Use an exact certificate for an internal build without enabling distribution signing.
+ * @param {NodeJS.ProcessEnv} environment Temporary PKCS#12 configuration.
+ * @param {string} fingerprint SHA-1 identity selector used by codesign.
+ * @param {(environment: NodeJS.ProcessEnv) => Promise<void>} action Pilot signing steps.
+ */
+export async function withPilotSigningKeychain(environment, fingerprint, action) {
+  if (!/^[A-F0-9]{40}$/u.test(fingerprint)) throw new Error('Invalid pilot signing identity')
+  return withSigningIdentity(environment, action, execute, fingerprint, ['--timestamp=none'])
+}
+
+/** @param {NodeJS.ProcessEnv} environment Temporary PKCS#12 configuration.
+ * @param {(environment: NodeJS.ProcessEnv) => Promise<void>} action Signing steps.
+ * @param {typeof execute} run Apple command executor.
+ * @param {string} identity Identity selector.
+ * @param {string[]} options Probe signing options.
+ */
+async function withSigningIdentity(environment, action, run, identity, options) {
   const certificate = environment.CSC_LINK
   const exportPassword = environment.CSC_KEY_PASSWORD
   if (!certificate || exportPassword === undefined) throw new Error('desktop macOS signing: CSC_LINK and CSC_KEY_PASSWORD are required')
@@ -69,7 +89,7 @@ export async function withMacOSSigningKeychain(environment, action, run = execut
     security(['list-keychains', '-d', 'user', '-s', keychain, ...previousKeychains])
     const probe = join(directory, 'probe')
     run('/bin/cp', ['/usr/bin/true', probe])
-    run('/usr/bin/codesign', ['--force', '--sign', `Developer ID Application: ${environment.DSH_DESKTOP_MACOS_SIGNING_IDENTITY}`, '--keychain', keychain, '--timestamp', '--options', 'runtime', probe])
+    run('/usr/bin/codesign', ['--force', '--sign', identity, '--keychain', keychain, ...options, probe])
     run('/usr/bin/codesign', ['--verify', '--strict', probe])
     const childEnvironment = { ...environment, CSC_KEYCHAIN: keychain, DSH_DESKTOP_MACOS_SIGNING_PROBE: probe }
     delete childEnvironment.CSC_LINK
