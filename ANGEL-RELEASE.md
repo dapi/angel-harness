@@ -4,17 +4,21 @@ Private derivative of DeepSeek Harness. Upstream history and MIT license are ret
 
 ## Internal macOS pilot signing
 
-Use the same signing identity for successive pilot builds. On the signing Mac, build the normal ad-hoc ARM64 app first, then run from the repository root with a new output directory and an increasing internal build number.
+Use an increasing build number in a versioned release checkout. The desktop package version must be the intended release base. Run from the repository root on the signing Mac after installing dependencies.
 
 ```sh
-pnpm --dir apps/desktop run package:mac:arm64:unsigned
+build=605
+version="$(node -p "require('./apps/desktop/package.json').version")-test.pilot.$build"
 desktop="$PWD/apps/desktop/.desktop-build/targets/mac-arm64"
-pnpm --dir apps/desktop run package:mac:arm64:pilot \
+node_modules/.bin/pnpm --filter @deepseek-ai/dsh-desktop run package:mac:arm64:unsigned --dir --build-version "$version"
+node_modules/.bin/pnpm --dir apps/desktop run package:mac:arm64:pilot \
   "$desktop/unsigned-artifacts/mac-arm64/Angel Harness.app" \
-  "$desktop/pilot-603" 603
+  "$desktop/pilot-$build" "$build"
 ```
 
-The pilot command copies the app, sets CFBundleVersion, signs nested code, the app and the DMG, and prints the image SHA-256. It keeps the product version and bundle ID. Use the signed image from the new output directory. The original unsigned image remains unchanged.
+The first step prepares an ad-hoc app. Only the signer writes the update configuration and seals it into the signed app. The output includes a DMG for the first installation, a ZIP for updates and pilot.json with both digests of the ZIP. Publish only after verifying signatures. The pilot uses the stable-mac.yml protocol at a dedicated pilot URL and has its own download cache. Ordinary ad-hoc builds and the public release channel remain separate.
+
+Builds through 602 need one manual upgrade. Later pilots check on launch and periodically, download in the background and request approval from the server on normal quit. A revoked release cannot be installed through this channel. The download URL is accessible without login, so never package private material.
 
 The signer reads the encrypted PKCS#12 and its password from one private pass entry on the build host. Only the public certificate fingerprints are pinned in the script. Keep the key off test machines. Serialize packaging jobs on the same macOS account because the temporary signing keychain changes the user search list during signing.
 

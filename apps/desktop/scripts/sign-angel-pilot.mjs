@@ -2,6 +2,9 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream, statSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { writeMacOSAppUpdateConfig, verifyMacOSAppUpdateConfig } from './macos-app-update-config.mjs'
+import { pilotNumber, pilotOrigin, pilotPath } from './angel-pilot.mjs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { withPilotSigningKeychain } from './macos-signing-keychain.mjs'
@@ -22,6 +25,17 @@ if (plist(sourceApp, 'Print CFBundleIdentifier') !== id) throw new Error('Expect
 verify(sourceApp)
 const details = spawnSync('/usr/bin/codesign', ['-dv', sourceApp], { encoding: 'utf8' })
 if (details.status !== 0 || !/^Signature=adhoc$/mu.test(details.stderr)) throw new Error('Expected ad-hoc input')
+const require = createRequire(import.meta.url)
+const builderRequire = createRequire(require.resolve('app-builder-lib/package.json'))
+const { extractFile } = builderRequire('@electron/asar')
+const manifest = JSON.parse(extractFile(join(sourceApp, 'Contents/Resources/app.asar'), 'package.json').toString())
+const version = manifest.version
+if (pilotNumber(version) !== build || manifest.dshAngelUpdateOrigin !== pilotOrigin ||
+    manifest.dshDesktopUpdateChannel !== 'stable' || manifest.dshDesktopAppId !== id ||
+    manifest.dshAngelManagedAccountTarget !== 'mac-arm64' ||
+    plist(sourceApp, 'Print CFBundleShortVersionString') !== version) {
+  throw new Error('Expected a matching mac-arm64 pilot input built with --build-version <version>-test.pilot.<build>')
+}
 const output = resolve(target)
 mkdirSync(output, { mode: 0o700 })
 const stage = join(output, 'stage')
@@ -30,6 +44,10 @@ const app = join(stage, 'Angel Harness.app')
 const dmg = join(output, `angel-pilot-${build}.dmg`)
 run('/usr/bin/ditto', [sourceApp, app])
 plist(app, 'Set CFBundleVersion ' + build)
+const feed = { publicUrl: pilotOrigin + pilotPath, channel: 'stable' }
+const cache = 'angel-pilot-mac-arm64'
+await writeMacOSAppUpdateConfig(join(app, 'Contents/Resources'), feed, cache)
+await verifyMacOSAppUpdateConfig(app, feed, cache)
 const temporary = mkdtempSync(join(tmpdir(), 'angel-pilot-'))
 const file = join(temporary, 'identity.p12')
 const requirement = 'certificate leaf = H"' + fingerprint + '"'
@@ -65,8 +83,19 @@ try {
 run('/usr/bin/hdiutil', ['verify', dmg])
 console.log(await digest(dmg), dmg)
 
-async function digest(path) {
-  const hash = createHash('sha256')
+const archive = join(output, `angel-${version}-mac-arm64.zip`)
+run('/usr/bin/ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', app, archive])
+const sha256 = await digest(archive)
+const fileName = `angel-${version}-mac-arm64-${sha256.slice(0, 16)}.zip`
+const metadata = {
+  version, fileName, size: statSync(archive).size, sha256, sha512: await digest(archive, 'sha512', 'base64'),
+  releaseDate: new Date().toISOString(),
+}
+writeFileSync(join(output, 'pilot.json'), JSON.stringify(metadata, null, 2) + '\n', { flag: 'wx' })
+console.log(sha256, archive)
+
+async function digest(path, algorithm = 'sha256', encoding = 'hex') {
+  const hash = createHash(algorithm)
   for await (const chunk of createReadStream(path)) hash.update(chunk)
-  return hash.digest('hex')
+  return hash.digest(encoding)
 }

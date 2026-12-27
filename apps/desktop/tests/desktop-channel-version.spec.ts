@@ -118,3 +118,23 @@ it('pins the Angel feed and mandatory policy together and omits both from unsign
   expect(local.extraMetadata).not.toHaveProperty('dshAngelUpdateOrigin')
   expect(local.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
 })
+
+it.each([
+  ['arm64', 'test.pilot.603', true],
+  ['arm64', 'test.20261227.603', false],
+  ['arm64', 'test.pilot.0', false],
+  ['arm64', 'test.pilot.603.extra', false],
+  ['x64', 'test.pilot.603', false],
+] as const)('isolates the macOS %s build %s from other update feeds', (arch, suffix, pilot) => {
+  const product = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
+  const version = `${product.version}-${suffix}`
+  const config = createElectronBuilderConfig({
+    DSH_DESKTOP_APP_ID: 'ru.angelagency.angel',
+    DSH_DESKTOP_UNSIGNED: '1',
+    DSH_DESKTOP_BUILD_VERSION: version,
+  }, 'darwin', arch)
+  expect(config.extraMetadata).toMatchObject({ version, dshDesktopUpdateChannel: pilot ? 'stable' : 'nightly' })
+  if (pilot) expect(config.extraMetadata).toHaveProperty('dshAngelUpdateOrigin', 'https://gateway.angelagency.ru')
+  else expect(config.extraMetadata).not.toHaveProperty('dshAngelUpdateOrigin')
+  expect(config.publish).toBeNull()
+})

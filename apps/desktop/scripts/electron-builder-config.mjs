@@ -22,6 +22,7 @@ import {
 } from './windows-sign.mjs'
 import { resolveDesktopAutoUpdateConfig } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 import { resolveDesktopBuildCommit } from './desktop-build-commit.mjs'
+import { pilotNumber, pilotOrigin } from './angel-pilot.mjs'
 import { resolveDesktopBuildVersion } from './desktop-build-version.mjs'
 import { resolveDesktopPolicyEnvironment } from './desktop-policy-environment.mjs'
 import { desktopArtifactOutput, desktopTargetBuildPaths, resolveDesktopBuildTarget } from './desktop-build-paths.mjs'
@@ -111,6 +112,7 @@ export function createElectronBuilderConfig(
   // the artifact names, the update feed, and the installed app.getVersion() the updater compares against.
   const productVersion = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')).version
   const buildVersion = resolveDesktopBuildVersion(env, productVersion)
+  const pilot = unsigned && target === 'mac-arm64' && pilotNumber(buildVersion) !== undefined
   const packaged = resolveDesktopBuildCommit(env)
   return {
     appId,
@@ -118,7 +120,8 @@ export function createElectronBuilderConfig(
     extraMetadata: {
       dshBuildTime: new Date().toISOString(),
       dshDesktopAppId: appId,
-      dshDesktopUpdateChannel: update?.channel ?? 'nightly',
+      dshDesktopUpdateChannel: pilot ? 'stable' : update?.channel ?? 'nightly',
+      ...(pilot ? { dshAngelUpdateOrigin: pilotOrigin } : {}),
       ...(update !== undefined && env.ANGEL_DESKTOP_UPDATE_ORIGIN !== undefined ? { dshAngelUpdateOrigin: update.origin } : {}),
       ...(angelReturnQualified ? { dshAngelReturnQualifiedTarget: target } : {}),
       ...(target === 'mac-arm64' ? { dshAngelManagedAccountTarget: target } : {}),
