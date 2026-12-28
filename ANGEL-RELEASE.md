@@ -2,6 +2,14 @@
 
 Private derivative of DeepSeek Harness. Upstream history and MIT license are retained; `upstream` points to the original repository.
 
+## Air installation and cleanup
+
+The agent installing or testing Angel on dapi-air owns cleanup on success, failure and cancellation. Run the disposable part on Air with `python3 ~/code/aa/scripts/angel-air-qa.py /absolute/path/to/check.sh`. The command starts in a fresh `$ANGEL_QA_DIR` with its own process group and TMPDIR. Stage only disposable copies there. Mount a single image with `hdiutil attach -readonly -nobrowse -mountpoint "$ANGEL_QA_DIR/volume" "$ANGEL_QA_DIR/release.dmg"`. Keep test helpers in the group. Explicitly stop any separate test app or private agent by verified identity before returning. The runner stops remaining group members, detaches the image and removes the run directory. Inspect any retained path before retrying.
+
+Keep rollback and evidence outside the disposable directory. Verify the installed signature, expected build and launch before retiring the previous copy. On failure restore the previous working app. After success remove superseded QA apps, disk images, ZIPs, confirmed obsolete updater caches and clean release worktrees owned by the run. Do not accumulate copies in Trash. Preserve active updates, release originals, user sessions, keys, logs and uncommitted changes. Never kill by name or purge a shared directory.
+
+Before reporting completion check owned processes, `hdiutil info`, open files and disk usage. Report remaining paths and reasons. Repeat this check for interrupted prior runs before starting a new install.
+
 ## Internal macOS pilot signing
 
 Use an increasing build number in a versioned release checkout. The desktop package version must be the intended release base. Run from the repository root on the signing Mac after installing dependencies.
