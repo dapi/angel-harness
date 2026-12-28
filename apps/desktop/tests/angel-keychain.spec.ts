@@ -1,0 +1,37 @@
+import { expect, it, vi } from 'vitest'
+import { answerAngelKeychain } from '../src/angel-keychain.ts'
+
+const id = '00000000-0000-0000-0000-000000000001'
+const request = { type: 'angel-keychain', id, operation: 'read', value: '' }
+
+it('returns the credential only for a read on the originating private pipe', async () => {
+  const child = { connected: true, send: vi.fn((_message: unknown) => true) }
+  const exchange = vi.fn(async () => 'synthetic')
+  await answerAngelKeychain(child, request, exchange)
+  expect(child.send.mock.calls[0]?.[0]).toEqual({ type: 'angel-keychain-result', id, ok: true, value: 'synthetic' })
+  for (const [operation, value] of [['write', 'new'], ['erase', '']]) {
+    await answerAngelKeychain(child, { ...request, operation, value }, exchange)
+    expect(child.send.mock.lastCall?.[0]).toEqual({ type: 'angel-keychain-result', id, ok: true, value: null })
+  }
+  expect(exchange.mock.calls).toEqual([['read', ''], ['write', 'new'], ['erase', '']])
+})
+
+it('rejects malformed and oversized requests without accessing the Keychain', async () => {
+  const child = { connected: true, send: vi.fn((_message: unknown) => true) }
+  const exchange = vi.fn(async () => null)
+  for (const [operation, value] of [['other', ''], ['write', ''], ['write', 'я'.repeat(32769)], ['erase', 'other'], ['read', 'other']]) {
+    await answerAngelKeychain(child, { ...request, operation, value }, exchange)
+    expect(child.send.mock.lastCall?.[0]).toEqual({ type: 'angel-keychain-result', id, ok: false })
+  }
+  await answerAngelKeychain(child, { ...request, id: 'bad' }, exchange)
+  expect(exchange).not.toHaveBeenCalled()
+  expect(child.send).toHaveBeenCalledTimes(5)
+})
+
+it('does not expose native error details or deliver after disconnect', async () => {
+  const child = { connected: true, send: vi.fn((_message: unknown) => true) }
+  await answerAngelKeychain(child, request, async () => { throw new Error('private') })
+  expect(child.send.mock.calls[0]?.[0]).toEqual({ type: 'angel-keychain-result', id, ok: false })
+  await answerAngelKeychain(child, request, async () => { child.connected = false; return 'synthetic' })
+  expect(child.send).toHaveBeenCalledTimes(1)
+})

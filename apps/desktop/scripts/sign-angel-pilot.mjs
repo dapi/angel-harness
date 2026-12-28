@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream, statSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { writeMacOSAppUpdateConfig, verifyMacOSAppUpdateConfig } from './macos-app-update-config.mjs'
+import { installPilotKeychain } from './angel-keychain-pilot.mjs'
 import { pilotNumber, pilotOrigin, pilotPath } from './angel-pilot.mjs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -30,7 +31,7 @@ const builderRequire = createRequire(require.resolve('app-builder-lib/package.js
 const { extractFile } = builderRequire('@electron/asar')
 const manifest = JSON.parse(extractFile(join(sourceApp, 'Contents/Resources/app.asar'), 'package.json').toString())
 const version = manifest.version
-if (pilotNumber(version) !== build || manifest.dshAngelUpdateOrigin !== pilotOrigin ||
+if (manifest.dshAngelKeychainXpc !== true || pilotNumber(version) !== build || manifest.dshAngelUpdateOrigin !== pilotOrigin ||
     manifest.dshDesktopUpdateChannel !== 'stable' || manifest.dshDesktopAppId !== id ||
     manifest.dshAngelManagedAccountTarget !== 'mac-arm64' ||
     plist(sourceApp, 'Print CFBundleShortVersionString') !== version) {
@@ -68,6 +69,7 @@ try {
           if (run('/usr/bin/file', ['-b', path]).includes('Mach-O')) sign(...args, '--preserve-metadata=identifier,flags,entitlements', path)
         }
       }
+      if (dir === app) installPilotKeychain(app, (...params) => sign(...args, ...params), requirement)
       if (/\.(app|framework|xpc)$/u.test(dir)) sign(...args, '--preserve-metadata=identifier,flags,entitlements', dir)
     }
     visit(app)

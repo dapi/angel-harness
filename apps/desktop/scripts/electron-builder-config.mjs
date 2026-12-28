@@ -121,7 +121,7 @@ export function createElectronBuilderConfig(
       dshBuildTime: new Date().toISOString(),
       dshDesktopAppId: appId,
       dshDesktopUpdateChannel: pilot ? 'stable' : update?.channel ?? 'nightly',
-      ...(pilot ? { dshAngelUpdateOrigin: pilotOrigin } : {}),
+      ...(pilot ? { dshAngelUpdateOrigin: pilotOrigin, dshAngelKeychainXpc: true } : {}),
       ...(update !== undefined && env.ANGEL_DESKTOP_UPDATE_ORIGIN !== undefined ? { dshAngelUpdateOrigin: update.origin } : {}),
       ...(angelReturnQualified ? { dshAngelReturnQualifiedTarget: target } : {}),
       ...(target === 'mac-arm64' ? { dshAngelManagedAccountTarget: target } : {}),

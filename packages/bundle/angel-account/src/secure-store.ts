@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process'
 import { constants } from 'node:fs'
 import { mkdir, rmdir, open, stat, unlink } from 'node:fs/promises'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { dirname, join, isAbsolute } from 'node:path'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { tryLockExclusive } from '@deepseek-ai/node-addon-system/flock'
@@ -317,8 +317,41 @@ interface KeychainEntry {
 type OpenKeychainEntry = (service: string, account: string) => Promise<KeychainEntry>
 const keychainService = 'com.angelagency.harness.oauth.v1'
 
+function helperRequest(operation: 'read' | 'write' | 'erase', value = ''): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    const id = randomUUID()
+    const finish = (ok: boolean, data: unknown) => {
+      clearTimeout(timer)
+      process.off('message', receive)
+      process.off('disconnect', fail)
+      if (ok && (data === null || (typeof data === 'string' && Buffer.byteLength(data) <= maxGrantBytes))) resolve(data)
+      else reject(new Error('Angel Keychain helper unavailable'))
+    }
+    const fail = () => finish(false, null)
+    const receive = (message: unknown) => {
+      if (typeof message !== 'object' || message === null || !('type' in message) || message.type !== 'angel-keychain-result'
+        || !('id' in message) || message.id !== id) return
+      finish('ok' in message && message.ok === true, 'value' in message ? message.value : undefined)
+    }
+    const timer = setTimeout(fail, 180_000)
+    if (!process.connected || !process.send) return fail()
+    process.on('message', receive)
+    process.once('disconnect', fail)
+    try {
+      process.send({ type: 'angel-keychain', id, operation, value }, (error) => { if (error) fail() })
+    } catch { fail() }
+  })
+}
+
 async function openKeychainEntry(service: string, account: string): Promise<KeychainEntry> {
   if (process.platform !== 'darwin') throw new Error('Keychain requires macOS')
+  if (process.env.ANGEL_DESKTOP_KEYCHAIN_XPC === '1' && account === 'angel/oauth/gateway-desktop-authentik') {
+    return {
+      getPassword: () => helperRequest('read'),
+      async setPassword(value) { await helperRequest('write', value) },
+      async deleteCredential() { await helperRequest('erase'); return true },
+    }
+  }
   const { AsyncEntry } = await import('@napi-rs/keyring')
   return new AsyncEntry(service, account)
 }

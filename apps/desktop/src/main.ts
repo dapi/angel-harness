@@ -565,6 +565,8 @@ async function main(): Promise<void> {
     const hostInspectPort = developmentHostInspectPort(development)
     const environment = { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion(),
       ANGEL_DESKTOP_MANAGED_ACCOUNT: managedAngelAccount ? '1' : '0',
+      ANGEL_DESKTOP_KEYCHAIN_XPC: managedAngelAccount && 'dshAngelKeychainXpc' in manifest
+        && manifest.dshAngelKeychainXpc === true ? '1' : '0',
       ANGEL_DESKTOP_CALLBACK_PORT: managedAngelAccount ? '5531' : '',
     }
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject,

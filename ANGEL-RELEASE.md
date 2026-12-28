@@ -7,7 +7,7 @@ Private derivative of DeepSeek Harness. Upstream history and MIT license are ret
 Use an increasing build number in a versioned release checkout. The desktop package version must be the intended release base. Run from the repository root on the signing Mac after installing dependencies.
 
 ```sh
-build=605
+build=607
 version="$(node -p "require('./apps/desktop/package.json').version")-test.pilot.$build"
 desktop="$PWD/apps/desktop/.desktop-build/targets/mac-arm64"
 node_modules/.bin/pnpm --filter @deepseek-ai/dsh-desktop run package:mac:arm64:unsigned --dir --build-version "$version"
@@ -22,7 +22,13 @@ Builds through 602 need one manual upgrade. Later pilots check on launch and per
 
 The signer reads the encrypted PKCS#12 and its password from one private pass entry on the build host. Only the public certificate fingerprints are pinned in the script. Keep the key off test machines. Serialize packaging jobs on the same macOS account because the temporary signing keychain changes the user search list during signing.
 
-On upgrade, verify the DMG digest and the pinned signature before opening it. Compare `codesign -d -r-` for the two apps and check the account and a real model request after replacing the app. Expect Keychain approval for the Angel OAuth item when the code hash changes. In the 0.1.6 pilot, builds 601 and 602 had identical designated requirements, yet macOS checked a separate Keychain partition by CDHash and prompted once on upgrade. A second launch of 602 restored the account without prompting. Keep Keychain protections enabled. This identity does not provide Apple notarization or qualify builds for the public update channel.
+### Authentik Keychain access on Apple Silicon pilots
+
+Starting with pilot 605 the private Host pipe forwards reads, writes and deletes for the Authentik grant to Electron main. Main loads the packaged Node-API bridge and connects to the embedded `ru.angelagency.angel.keychain` XPC service. Each side checks the peer identifier and pinned pilot signing certificate. The service accepts only the running GUI app and uses the fixed service `com.angelagency.harness.oauth.v1` and account `angel/oauth/gateway-desktop-authentik`. Do not expose this interface to renderers, command line tools or network clients. Failure to reach the helper must not cause direct Keychain access. Other credential stores retain their existing behavior.
+
+The signing Mac needs Apple Command Line Tools and Node headers alongside the installed Node runtime. The signer caches the signed XPC service in `~/Library/Application Support/Angel Pilot Signing/Keychain/<source digest>/`. Keep that signed bundle across builds and transfer the verified artifact to a replacement signer before packaging. The bridge is rebuilt for each release. Never run a recursive re-sign over the finished app. Compare the helper SHA-256 printed by the signer to the previous release and verify its CDHash independently. The signer rejects a different signed helper binary. If the cache is lost, recover the entire XPC bundle from a verified prior pilot. Change the pinned digest only for an intentional migration with a new approval. This identity does not provide Apple notarization or qualify builds for the public update channel.
+
+For the first migration, verify the app, XPC identifier, certificate and helper digest before granting Angel Keychain access to the existing OAuth item. No token export or new login is required. For the next automatic update, verify the installed app version changes, the helper bytes and CDHash stay identical, and the account restores and reloads its model catalog without a Keychain prompt. Do not change the item ACL to allow arbitrary applications. Launch the app through Finder or `open` in the user session. Running the executable directly in an SSH session can make the login Keychain unavailable.
 
 ## Intended release
 

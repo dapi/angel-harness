@@ -134,6 +134,7 @@ it.each([
     DSH_DESKTOP_BUILD_VERSION: version,
   }, 'darwin', arch)
   expect(config.extraMetadata).toMatchObject({ version, dshDesktopUpdateChannel: pilot ? 'stable' : 'nightly' })
+  expect(config.extraMetadata.dshAngelKeychainXpc).toBe(pilot ? true : undefined)
   if (pilot) expect(config.extraMetadata).toHaveProperty('dshAngelUpdateOrigin', 'https://gateway.angelagency.ru')
   else expect(config.extraMetadata).not.toHaveProperty('dshAngelUpdateOrigin')
   expect(config.publish).toBeNull()
