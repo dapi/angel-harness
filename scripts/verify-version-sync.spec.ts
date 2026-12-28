@@ -1,3 +1,4 @@
+import { syncAngelVersion } from './sync-angel-version.ts'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -130,4 +131,21 @@ describe('verify-version-sync command', () => {
       rmSync(root, { recursive: true, force: true })
     }
   })
+})
+
+it('repairs a stale Angel Account engine even when package versions match', () => {
+  const account = 'packages/bundle/angel-account/package.json'
+  const root = repository({ 'package.json': '0.1.7', 'apps/desktop/package.json': '0.1.7', [account]: '0.1.7' })
+  try {
+    writeFileSync(join(root, account), JSON.stringify({ version: '0.1.7', engines: { dsh: '0.1.4', node: '>=24' } }))
+    expect(runVersionCheck(root).ok).toBe(false)
+    syncAngelVersion(root, '0.1.7')
+    expect(runVersionCheck(root).ok).toBe(true)
+    syncAngelVersion(root, '0.1.8')
+    expect(readVersions(root).rootVersion).toBe('0.1.8')
+    expect(runVersionCheck(root).ok).toBe(true)
+    expect(() => syncAngelVersion(root, '0.1.8-test.pilot.608')).toThrow()
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

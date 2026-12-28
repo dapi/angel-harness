@@ -5,7 +5,7 @@ import { createReadStream, statSync, mkdirSync, mkdtempSync, readdirSync, rmSync
 import { createRequire } from 'node:module'
 import { writeMacOSAppUpdateConfig, verifyMacOSAppUpdateConfig } from './macos-app-update-config.mjs'
 import { installPilotKeychain } from './angel-keychain-pilot.mjs'
-import { pilotNumber, pilotOrigin, pilotPath } from './angel-pilot.mjs'
+import { verifyAngelPilotAccount, pilotNumber, pilotOrigin, pilotPath } from './angel-pilot.mjs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { withPilotSigningKeychain } from './macos-signing-keychain.mjs'
@@ -37,6 +37,7 @@ if (manifest.dshAngelKeychainXpc !== true || pilotNumber(version) !== build || m
     plist(sourceApp, 'Print CFBundleShortVersionString') !== version) {
   throw new Error('Expected a matching mac-arm64 pilot input built with --build-version <version>-test.pilot.<build>')
 }
+verifyAngelPilotAccount(version, path => JSON.parse(extractFile(join(sourceApp, 'Contents/Resources/app.asar'), path).toString()))
 const output = resolve(target)
 mkdirSync(output, { mode: 0o700 })
 const stage = join(output, 'stage')

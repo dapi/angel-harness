@@ -15,7 +15,10 @@ Before reporting completion check owned processes, `hdiutil info`, open files an
 Use an increasing build number in a versioned release checkout. The desktop package version must be the intended release base. Run from the repository root on the signing Mac after installing dependencies.
 
 ```sh
-build=607
+# Only in the disposable release checkout. Keep the canonical checkout unchanged.
+node scripts/sync-angel-version.ts 0.1.7
+node scripts/verify-version-sync.ts
+build=608
 version="$(node -p "require('./apps/desktop/package.json').version")-test.pilot.$build"
 desktop="$PWD/apps/desktop/.desktop-build/targets/mac-arm64"
 node_modules/.bin/pnpm --filter @deepseek-ai/dsh-desktop run package:mac:arm64:unsigned --dir --build-version "$version"
@@ -24,7 +27,9 @@ node_modules/.bin/pnpm --dir apps/desktop run package:mac:arm64:pilot \
   "$desktop/pilot-$build" "$build"
 ```
 
-The first step prepares an ad-hoc app. Only the signer writes the update configuration and seals it into the signed app. The output includes a DMG for the first installation, a ZIP for updates and pilot.json with both digests of the ZIP. Publish only after verifying signatures. The pilot uses the stable-mac.yml protocol at a dedicated pilot URL and has its own download cache. Ordinary ad-hoc builds and the public release channel remain separate.
+The version script updates every released manifest and the exact Angel Account engines.dsh requirement. Signing checks the account inside app.asar against the embedded runtime and pilot version. Before publishing, launch the signed ZIP on Air and verify that Angel Account restores the session and reloads models. Restore the previous build for the live update test.
+
+The unsigned packaging step prepares an ad-hoc app. Only the signer writes the update configuration and seals it into the signed app. The output includes a DMG for the first installation, a ZIP for updates and pilot.json with both digests of the ZIP. Publish only after verifying signatures. The pilot uses the stable-mac.yml protocol at a dedicated pilot URL and has its own download cache. Ordinary ad-hoc builds and the public release channel remain separate.
 
 Builds through 602 need one manual upgrade. Later pilots check on launch and periodically, download in the background and request approval from the server on normal quit. A revoked release cannot be installed through this channel. The download URL is accessible without login, so never package private material.
 

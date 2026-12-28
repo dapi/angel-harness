@@ -192,6 +192,13 @@ export function describeVersions(report: VersionReport): string[] {
  */
 export function runVersionCheck(root: string): VersionOutcome {
   const report = readVersions(root)
+  const account = 'packages/bundle/angel-account/package.json'
+  if (report.manifests.some(entry => entry.path === account)) {
+    const manifest = JSON.parse(readFileSync(join(root, account), 'utf8'))
+    if (manifest?.engines?.dsh !== report.rootVersion) {
+      return { ok: false, lines: [`${account}: engines.dsh must match ${report.rootVersion}`] }
+    }
+  }
   return { ok: versionsSynchronized(report), lines: describeVersions(report) }
 }
 

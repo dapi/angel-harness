@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
+import { verifyAngelPilotAccount } from '../scripts/angel-pilot.mjs'
 import { desktopCiVersion } from '../scripts/desktop-ci-version.mjs'
 import { desktopBuildVersionPrefix } from '../scripts/desktop-build-version.mjs'
 import { createElectronBuilderConfig } from '../scripts/electron-builder-config.mjs'
@@ -138,4 +139,19 @@ it.each([
   if (pilot) expect(config.extraMetadata).toHaveProperty('dshAngelUpdateOrigin', 'https://gateway.angelagency.ru')
   else expect(config.extraMetadata).not.toHaveProperty('dshAngelUpdateOrigin')
   expect(config.publish).toBeNull()
+})
+
+it('checks the account engine inside a packaged pilot before signing', () => {
+  const version = '0.1.7'
+  const account = { name: '@deepseek-ai/dsh-angel-account', version, engines: { dsh: '0.1.4' } }
+  const read = (path: string) => {
+    if (path === 'dsh/desktop-runtime.json') return { release: { version } }
+    if (path === 'dsh/package.json') return { version }
+    if (path === 'dsh/node_modules/@deepseek-ai/dsh-angel-account/package.json') return account
+    throw new Error(path)
+  }
+  expect(() => verifyAngelPilotAccount('0.1.7-test.pilot.607', read)).toThrow(/engines.dsh/u)
+  account.engines.dsh = version
+  expect(() => verifyAngelPilotAccount('0.1.7-test.pilot.608', read)).not.toThrow()
+  expect(() => verifyAngelPilotAccount('0.1.8-test.pilot.608', read)).toThrow()
 })
