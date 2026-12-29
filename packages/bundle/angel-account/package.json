@@ -1,12 +1,12 @@
 {
   "name": "@deepseek-ai/dsh-angel-account",
   "description": "Connect Angel profiles to the Angel Gateway account and permitted model catalog.",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "private": true,
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
-  "engines": { "dsh": "0.1.8", "node": "^24.22.3 || >=26.13.1" },
+  "engines": { "dsh": "0.1.9", "node": "^24.22.3 || >=26.13.1" },
   "exports": {
     ".": { "types": "./lib/types/index.d.ts", "default": "./lib/index.js" },
     "./client": { "types": "./lib/types/client/index.d.ts", "default": "./lib/client.js" },

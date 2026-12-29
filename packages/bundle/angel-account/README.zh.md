@@ -23,7 +23,7 @@ kind: "package-bundle"
 
 已提交的[补丁](cordis.patch.yml)通过裸包名挂载账户条目，使浏览器部分跟随相同生命周期。所属 Angel 配置文件包含此第一方层；通用上游 Web 配置文件不依赖它。仓库安装不是此包已验证或必需的使用方式。
 
-受管理的 Apple 芯片 macOS 桌面版使用已注册的回环回调，以及 `auth.angelagency.ru`、`api.angelagency.ru` 和 `gateway.angelagency.ru` 上的服务。其他显式配置需要指定分配好的 `ANGEL_CALLBACK_PORT`、对应的精确 IdP 重定向 URI 和已初始化的 `ANGEL_PASS_ENTRY`。HTTP 实验端点需要显式启用回环模式。安全存储不可访问时显示不可用，不会退回明文存储。现有 `pass` 授权不会复制到钥匙串。
+受管理的 Apple 芯片 macOS 桌面版使用已注册的回环回调，以及 `login.angelagency.ru`、`api.angelagency.ru` 和 `gateway.angelagency.ru` 上的服务。其他显式配置需要指定分配好的 `ANGEL_CALLBACK_PORT`、对应的精确 IdP 重定向 URI 和已初始化的 `ANGEL_PASS_ENTRY`。HTTP 实验端点需要显式启用回环模式。安全存储不可访问时显示不可用，不会退回明文存储。现有 `pass` 授权不会复制到钥匙串。
 
 在侧边栏账号菜单选择 **Sign in to Angel**，或在 Angel 账号设置中选择 **Sign in**。两处操作都会打开已配置的身份提供方（桌面版使用系统浏览器）。登录后，页脚菜单项打开 Angel 账号设置，你可以接受邀请、刷新目录或退出。已验证但没有成员资格的身份等待邀请；已使用邀请但尚未完成开通的账户保持待处理，不会获得推理权限。清除账户状态不会删除本地对话或独立配置的提供商。
 

@@ -91,7 +91,7 @@ export default class AngelAccount extends TypertRemoteService {
       useKeychain &&
       (process.platform !== 'darwin' ||
         config.allowLoopbackHttp ||
-        (!usesAuthentik && config.issuer !== 'https://auth.angelagency.ru/realms/angelagency') ||
+        !usesAuthentik ||
         config.clientId !== 'angel-desktop' ||
         config.gatewayOrigin !== 'https://api.angelagency.ru' ||
         config.inferenceOrigin !== 'https://gateway.angelagency.ru')

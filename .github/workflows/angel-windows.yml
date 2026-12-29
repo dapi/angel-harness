@@ -12,9 +12,6 @@ jobs:
           - os: windows-2025
             target: win:x64
             artifact: windows-x64
-          - os: macos-15
-            target: mac:arm64
-            artifact: mac-arm64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     defaults:
