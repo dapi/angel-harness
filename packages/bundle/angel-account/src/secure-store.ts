@@ -410,7 +410,9 @@ export class KeychainGrantStore extends OwnedGrantStore {
             return (await item.getPassword()) ?? undefined
           } catch {
             throw new SecureStoreError(
-              'Desktop credential store entry unavailable',
+              process.platform === 'win32'
+                ? 'Windows credential store entry unavailable'
+                : 'macOS Keychain entry unavailable; unlock the login Keychain and retry',
               'ANGEL_STORE_UNAVAILABLE',
             )
           }
