@@ -326,7 +326,9 @@ export function installConnection(ctx: Context, options: ConnectionInstallOption
           sinks.onStateChange?.(state)
         },
       }, { ...recovery, ...config })
-      const current = { token, source, controller, stopNetworkWatch: watchBrowserNetwork(controller) }
+      // A Desktop or in-browser Host remains reachable when the operating system loses its network.
+      const stopNetworkWatch = transport?.ownsHost === true ? () => {} : watchBrowserNetwork(controller)
+      const current = { token, source, controller, stopNetworkWatch }
       owner = current
       controller.start()
       return {

@@ -9,6 +9,8 @@ kind: "package-reference"
 
 ## 概述
 
+操作系统离线时，桌面和浏览器内的 Host 仍保持本地连接。远程 Web Host 的重试会等到浏览器重新联网后继续。
+
 本包承载浏览器到 Host 的 Remote 调用、精确 Fetch 响应与 connection generation。Client 插件挂载 `ctx.connection`，其中包含当前页面的 loopback 状态、通用 RPC、当前 generation 及其 Host 信息、可观察的恢复状态、立即重连命令，以及单一 generation source 的注册点。source 报告 ready 后 generation 才可见；source 结束、失败、被撤回或显式 stop 都会清空它，再由 `ConnectionController` 执行重试策略。
 
 ## 目录

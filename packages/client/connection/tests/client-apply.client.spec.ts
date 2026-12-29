@@ -261,6 +261,22 @@ describe('connection client apply', () => {
     }
   })
 
+  it('connects to an owned Host while the operating system is offline', async () => {
+    const browser = new BrowserNetworkProbe()
+    browser.setOnline(false)
+    vi.stubGlobal('window', browser)
+    ;(globalThis as Win).__DSH_TRANSPORT__ = { ownsHost: true }
+    const handle = await mount()
+    installGeneration(handle)
+    const loop = handle.start({})
+    try {
+      await vi.waitFor(() => { expect(handle.state.getSnapshot()).toBe('connected') })
+      browser.setOnline(true)
+      browser.setOnline(false)
+      expect(handle.state.getSnapshot()).toBe('connected')
+    } finally { loop.stop() }
+  })
+
   it('feeds browser offline and online events into the owned retry loop', async () => {
     vi.useFakeTimers()
     const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0)
