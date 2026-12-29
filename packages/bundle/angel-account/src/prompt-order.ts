@@ -2,7 +2,7 @@
 import type { GenerateOptions } from '@deepseek-ai/dsh-llm'
 
 /**
- * Group stable context and floor Angel clock readings to ten local minutes on every replay.
+ * Place the skill catalog before launch-specific runtime context and floor Angel clock readings to ten local minutes on every replay.
  * @param messages - Session history or a one-shot request.
  * @returns Provider input with the original session timestamps and messages left intact.
  */
@@ -32,12 +32,17 @@ function orderOpeningContext(messages: GenerateOptions['messages']): GenerateOpt
   const question = messages[first]
   if (question?.role !== 'user' || question.source?.kind !== 'user') return messages
 
+  const skills: GenerateOptions['messages'][number][] = []
+  const runtime: GenerateOptions['messages'][number][] = []
   let end = first + 1
-  while (end < messages.length) {
+  for (; end < messages.length; end++) {
     const message = messages[end]
-    if (message?.role !== 'user' || !['runtime-context', 'skill-catalog'].includes(message.source?.kind ?? '')) break
-    end++
+    if (message?.role !== 'user') break
+    const kind: string | undefined = message.source?.kind
+    if (kind === 'skill-catalog') skills.push(message)
+    else if (kind === 'runtime-context') runtime.push(message)
+    else break
   }
   if (end === first + 1) return messages
-  return [...messages.slice(0, first), ...messages.slice(first + 1, end), question, ...messages.slice(end)]
+  return [...messages.slice(0, first), ...skills, ...runtime, question, ...messages.slice(end)]
 }

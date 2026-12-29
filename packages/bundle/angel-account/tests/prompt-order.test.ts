@@ -15,7 +15,7 @@ void test('Angel keeps the initial prefix stable on replay without rewriting the
   const skills = item('skill-catalog')
   const time = item('time-context')
   const first = [system, user, runtime, skills, time]
-  const expected = [system, runtime, skills, user, time]
+  const expected = [system, skills, runtime, user, time]
   Object.freeze(first)
   assert.deepEqual(angelPromptMessages(first), expected)
   const tail = [item('model', 'assistant'), item('user'), item('runtime-context'), item('time-context')]
@@ -65,5 +65,22 @@ void test('Angel leaves ordinary text, unknown formats and other context intact'
   for (const message of input) {
     const single = [message]
     assert.equal(angelPromptMessages(single), single)
+  }
+})
+
+void test('Angel keeps the catalog in the shared prefix when Desktop restarts on a different port', () => {
+  const system = item('system-prompt', 'system')
+  const user = item('user')
+  const skills = item('skill-catalog')
+  const moreSkills = item('skill-catalog')
+  for (const port of [4567, 4568]) {
+    const text = `Current DeepSeek Harness Web GUI URL: "http://127.0.0.1:${port}".`
+    const runtime: Item = { ...item('runtime-context'), content: [{ type: 'text', text }] }
+    const original = [system, user, runtime, skills, moreSkills]
+    const snapshot = structuredClone(original)
+    const ordered = angelPromptMessages(original)
+    assert.deepEqual(ordered, [system, skills, moreSkills, runtime, user])
+    assert.deepEqual(original, snapshot)
+    assert.equal(angelPromptMessages(ordered), ordered)
   }
 })
