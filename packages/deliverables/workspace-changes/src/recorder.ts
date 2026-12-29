@@ -43,7 +43,7 @@ interface Repository {
   workspace: GitWorkspace
 }
 
-/** The turn-start snapshot of a located repository. */
+/** The pre-tool snapshot of a located repository. */
 interface Baseline extends Repository { tree: string }
 
 /** Where one readable side of a listed file's content lives. */
@@ -71,10 +71,12 @@ interface TurnState {
   readonly turn: number
   /** The Session directory the turn started in, as the directory service spells it. */
   readonly cwd: string
-  /** Canonical paths of that directory, resolved by the turn's baseline; undefined until then. */
+  /** True once the first tool has queued the baseline. */
+  prepared: boolean
+  /** Canonical directory paths once the baseline is ready. */
   paths: Paths | undefined
   /**
-   * The turn-start snapshot once it exists. `null` means no repository or no git, so the turn summarizes file-tool
+   * The pre-tool snapshot once it exists. `null` means no repository or no git, so the turn summarizes file-tool
    * captures only; `'failed'` means the repository exists but its snapshot failed, so the turn records nothing.
    */
   baseline: Baseline | null | 'failed'
@@ -89,7 +91,8 @@ interface TurnState {
 
 function freshState(turn: number, cwd: string): TurnState {
   return {
-    turn, cwd, paths: undefined, baseline: null, captures: new Map(), lastToolResultSeq: -1, attemptedAfterSeq: -1, recordedAfterSeq: -1,
+    turn, cwd, prepared: false, paths: undefined, baseline: null, captures: new Map(),
+    lastToolResultSeq: -1, attemptedAfterSeq: -1, recordedAfterSeq: -1,
   }
 }
 
@@ -100,7 +103,7 @@ interface Listed { file: WorkspaceChangedFile; sources: FileSources }
 const OVERSIZED = Symbol('oversized')
 
 /**
- * Serializes one Session's recording work: the turn-start snapshot, the
+ * Serializes one Session's recording work: the pre-tool snapshot, the
  * whole-file capture before each file-tool mutation, the turn-end snapshot
  * with its diff, and the appended `workspace/changes` event whose summary and
  * comparisons this recorder keeps. Snapshot objects and captured copies live in
@@ -144,13 +147,19 @@ export class TurnRecorder {
   }
 
   /**
-   * Open a turn with fresh per-turn state and queue its baseline snapshot.
+   * Remember the opening directory without touching the filesystem.
    * @param turn - the turn number from `turn/start`.
    */
   start(turn: number): void {
-    const cwd = this.cwd
-    const state = freshState(turn, cwd)
-    this.state = state
+    this.state = freshState(turn, this.cwd)
+  }
+
+  /** Queue exactly one baseline before any concurrent tool may run. */
+  prepare(): void {
+    const state = this.state
+    if (state.prepared || state.turn === 0) return
+    state.prepared = true
+    const cwd = state.cwd
     void this.enqueue(async (signal) => {
       try {
         this.host ??= { home: await canonicalPath(homedir()), temporaryRoots: await temporaryRoots() }
@@ -200,7 +209,7 @@ export class TurnRecorder {
    */
   stopping(turn: number): Promise<void> {
     const state = this.state
-    if (turn !== state.turn) return Promise.resolve()
+    if (turn !== state.turn || !state.prepared) return Promise.resolve()
     return this.enqueue(signal => this.record(state, signal))
   }
 
@@ -210,7 +219,7 @@ export class TurnRecorder {
    */
   end(turn: number): void {
     const state = this.state
-    if (turn !== state.turn || state.attemptedAfterSeq >= state.lastToolResultSeq) return
+    if (turn !== state.turn || !state.prepared || state.attemptedAfterSeq >= state.lastToolResultSeq) return
     void this.enqueue(signal => this.record(state, signal))
   }
 
@@ -229,7 +238,7 @@ export class TurnRecorder {
   }
 
   /**
-   * Compare one listed file's contents at turn start and turn end.
+   * Compare one listed file's contents at first tool execution and turn end.
    * @param seq - the announcing event's sequence number.
    * @param index - the file's index in the summary's `files`.
    * @param signal - cancels the reads.

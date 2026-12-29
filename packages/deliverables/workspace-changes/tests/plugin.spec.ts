@@ -56,6 +56,40 @@ function announcedSeq(session: Session): number {
 }
 
 describe('workspace-changes in a repository', () => {
+  it('does not resolve Git or launch subprocesses for a conversation without tools', async () => {
+    const { ctx } = await boot()
+    const resolve = vi.spyOn(ctx.subprocess, 'resolveExecutable')
+    const spawn = vi.spyOn(ctx.subprocess, 'spawn')
+    const session = ctx.sessions.create(brandString<SessionId>('chat'), { meta: { cwd: tmpdir() } })
+    startTurn(session, 1)
+    await ctx.serial('agent/turn-stopping', { agent: { session }, turn: 1, signal } as never)
+    endTurn(session, 1)
+    expect(resolve).not.toHaveBeenCalled()
+    expect(spawn).not.toHaveBeenCalled()
+    expect(changes(ctx, session)).toEqual([])
+  })
+
+  it('takes one baseline for concurrent tools and skips a subsequent chat turn', async () => {
+    const cwd = await repository()
+    const { ctx } = await boot()
+    const spawn = vi.spyOn(ctx.subprocess, 'spawn')
+    const session = ctx.sessions.create(brandString<SessionId>('concurrent'), { meta: { cwd } })
+    startTurn(session, 1)
+    await writeFile(join(cwd, 'user.txt'), 'before tool execution')
+    await Promise.all([settle(ctx, session), settle(ctx, session)])
+    expect(spawn.mock.calls.filter(([request]) => request.argv.includes('write-tree'))).toHaveLength(1)
+    await writeFile(join(cwd, 'tool.txt'), 'first tool')
+    toolCall(session, 1, 'bash', { command: 'x' })
+    await ctx.serial('agent/turn-stopping', { agent: { session }, turn: 1, signal } as never)
+    endTurn(session, 1)
+    expect(changes(ctx, session)[0]?.files.map(file => file.path)).toEqual(['tool.txt'])
+    spawn.mockClear()
+    startTurn(session, 2)
+    await ctx.serial('agent/turn-stopping', { agent: { session }, turn: 2, signal } as never)
+    endTurn(session, 2)
+    expect(spawn).not.toHaveBeenCalled()
+  })
+
   it('records the turn’s own changes and excludes the user’s prior uncommitted work', async () => {
     const cwd = await repository()
     await writeFile(join(cwd, 'b.txt'), 'x user\n')
@@ -212,6 +246,7 @@ describe('workspace-changes in a repository', () => {
     startTurn(session, 1)
     await ctx.serial('agent/turn-stopping', { agent, turn: 1, signal })
     expect(changes(ctx, session)).toEqual([])
+    await settle(ctx, session)
     await writeFile(join(cwd, 'one.txt'), '1\n')
     toolCall(session, 1, 'bash', { command: 'x' })
     await ctx.serial('agent/turn-stopping', { agent, turn: 7, signal })

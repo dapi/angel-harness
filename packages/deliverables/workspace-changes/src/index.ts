@@ -1,6 +1,6 @@
 /**
  * Summarizes the files each top-level turn changed from git working-tree
- * snapshots taken at turn start and turn end, plus whole-file captures taken
+ * snapshots taken before the first tool and at turn end, plus whole-file captures taken
  * around each file-tool edit for paths git does not cover, and serves each
  * listed file's before-and-after comparison on demand. Each summary is
  * announced by a `workspace/changes` Session event that carries only the turn
@@ -136,7 +136,7 @@ export function apply(ctx: Context, config: Config): void {
     if (recorder === undefined) {
       // The Session's directory now; `workspace-root/change` events report later moves.
       recorder = new TurnRecorder(session, ctx.get('workingDirectory')?.get(session) ?? original, {
-        git: gitRunner(), tempRoot: tmpdir(), maxFiles: config.maxFiles,
+        get git() { return gitRunner() }, tempRoot: tmpdir(), maxFiles: config.maxFiles,
         maxFileBytes: config.maxFileBytes, diffTimeoutMs: config.diffTimeoutMs,
         warn: (message) => { ctx.logger.warn(message) },
       })
@@ -184,6 +184,7 @@ export function apply(ctx: Context, config: Config): void {
     const session = exec.agent?.session
     const recorder = session === undefined ? undefined : recorders.get(session)
     if (recorder !== undefined) {
+      recorder.prepare()
       mutations.set(exec, recorder)
       await recorder.settled()
     }

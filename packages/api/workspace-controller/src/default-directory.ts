@@ -7,6 +7,7 @@ import { DEFAULT_WORKSPACE_DIRECTORY } from './default-workspace.ts'
 
 /** Platform observations replaceable in directory-resolution tests. */
 interface DocumentsDirectoryInternals {
+  readonly angelDesktop?: boolean
   readonly platform?: NodeJS.Platform
   readonly home?: string
   readonly run?: NativeCommandRunner
@@ -42,6 +43,10 @@ export async function defaultWorkspaceDirectory(
   const platform = internals.platform ?? process.platform
   const paths = platform === 'win32' ? win32 : posix
   signal.throwIfAborted()
+  // Angel Desktop must not require macOS Documents access for a first conversation.
+  if (documentsDirectory === undefined && (internals.angelDesktop ?? (process.env.ANGEL_DESKTOP_MANAGED_ACCOUNT !== undefined))) {
+    return paths.join(internals.home ?? homedir(), '.angel', 'workspace')
+  }
   let directory = documentsDirectory
   if (directory === undefined) {
     const run = internals.run ?? runNativeCommand

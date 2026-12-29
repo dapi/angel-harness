@@ -3,6 +3,15 @@ import type { NativeCommandRunner } from '@deepseek-ai/dsh-native-command'
 import { defaultWorkspaceDirectory, validateDocumentsDirectory } from '../src/default-directory.ts'
 
 describe('system Documents directory', () => {
+  it('uses the Angel home without probing Documents and honors explicit overrides', async () => {
+    const run = vi.fn<NativeCommandRunner>()
+    const options = { angelDesktop: true, platform: 'darwin', home: '/Users/a', run } as const
+    const signal = new AbortController().signal
+    await expect(defaultWorkspaceDirectory(undefined, signal, options)).resolves.toBe('/Users/a/.angel/workspace')
+    await expect(defaultWorkspaceDirectory('/custom', signal, options)).resolves.toBe('/custom/deepseek-harness/default-workspace')
+    expect(run).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['darwin', '/Users/a/文档/\n', '/Users/a/文档/deepseek-harness/default-workspace', 'osascript'],
     ['win32', 'D:\\Redirected Documents\r\n', 'D:\\Redirected Documents\\deepseek-harness\\default-workspace', 'powershell.exe'],
