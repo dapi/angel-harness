@@ -254,6 +254,14 @@ it('uses the primary account sign-in and keeps a separate DeepSeek sign-out', as
   expect(screen.getByRole('menuitem', { name: en.signOutDeepSeek })).toBeDefined()
   fireEvent.click(screen.getByRole('menuitem', { name: settings.label }))
   expect(openSettings).toHaveBeenCalledWith('angel-account')
+  openSettings.mockClear()
+  const failed = (failureId: number) => view.rerender(<AccountMenu {...props}
+    usePrimaryAccountAction={select => select({ ...state, failureId })} />)
+  failed(1)
+  failed(1)
+  expect(openSettings).toHaveBeenCalledExactlyOnceWith('angel-account')
+  failed(2)
+  expect(openSettings).toHaveBeenCalledTimes(2)
 })
 
 it.each([true, false])('keeps the account inset local through sign-in changes with wide=%s', async (wide) => {

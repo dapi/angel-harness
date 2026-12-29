@@ -49,6 +49,15 @@ export function AccountMenu({
   const [busy, setBusy] = useState(false)
   const [primaryFailed, setPrimaryFailed] = useState(false)
   const primary = usePrimaryAccountAction?.(value => value)
+  const shownFailure = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    const id = primary?.failureId
+    const contribution = primarySignIn?.()
+    if (id !== undefined && id !== shownFailure.current && contribution) {
+      shownFailure.current = id
+      openSettings(contribution.sectionId)
+    }
+  }, [primary?.failureId, primarySignIn, openSettings])
   const [signOutImpact, setSignOutImpact] = useState<boolean | 'unknown'>()
   const requestSignOut = async () => {
     setBusy(true)

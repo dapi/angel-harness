@@ -5,6 +5,8 @@ import { renderCallbackPage } from './callback-page.ts'
 import { DiscardedGrantError, type Grant, type SecureStore } from './secure-store.ts'
 import type { LoginPresentation } from './types.ts'
 
+class SignInTimeError extends Error {}
+
 /** Sign-in and provisioning states visible to the client. */
 export type State =
   | 'signedout'
@@ -22,6 +24,7 @@ export interface InvitationResult {
 }
 /** Account state without bearer credentials. */
 export interface Snapshot {
+  signInIssue?: 'time'
   state: State
   subject?: string
   generation: number
@@ -102,6 +105,7 @@ export class LogoutPersistenceError extends Error {
 
 /** Instance-owned lifecycle; consumers receive destination-bound short-lived leases only. */
 export class AccountDomain {
+  private timeCheckFailed = false
   private generation = 0
   private authorizationRevision = 0
   private state: State = 'signedout'
@@ -143,9 +147,10 @@ export class AccountDomain {
    * @returns The current account snapshot.
    */
   snapshot(): Snapshot {
-    return { state: this.state, ...(this.grant ? { subject: this.grant.subject } : {}), generation: this.generation }
+    return { ...(this.timeCheckFailed ? { signInIssue: 'time' as const } : {}), state: this.state, ...(this.grant ? { subject: this.grant.subject } : {}), generation: this.generation }
   }
   private invalidate(): number {
+    this.timeCheckFailed = false
     this.generation += 1
     this.issued.abort()
     this.issued = new AbortController()
@@ -247,7 +252,10 @@ export class AccountDomain {
         }
       })
       .catch((error) => {
-        if (this.login === login && this.state === 'signingin') this.state = 'signinrequired'
+        if (this.login === login && this.state === 'signingin') {
+          this.state = 'signinrequired'
+          this.timeCheckFailed = error instanceof SignInTimeError
+        }
         if (error instanceof LogoutPersistenceError) throw error
         throw new Error('Account sign-in failed or cancelled')
       })
@@ -707,7 +715,9 @@ export class OpenIdDriver implements OAuthDriver {
             }),
           )
         })
-        .catch(() => {
+        .catch((error) => {
+          if (error instanceof oidc.ClientError && error.code === 'OAUTH_JWT_TIMESTAMP_CHECK_FAILED')
+            throw new SignInTimeError()
           throw new Error('Browser sign-in did not complete')
         })
         .finally(() => listener.close())

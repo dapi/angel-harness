@@ -5,7 +5,7 @@ import { createTypertRemoteInfo } from '@deepseek-ai/dsh-typert-protocol/remote-
 const view = z.strictObject({
   state: z.enum(['signedout', 'signingin', 'ready', 'awaiting-invitation', 'provisioning-pending', 'checking-access', 'access-unavailable', 'unavailable', 'signinrequired']),
   subject: z.string().optional(), generation: z.number().int().nonnegative(),
-  models: z.array(z.string()), failed: z.boolean(), catalog: z.enum(['loading', 'unavailable']).optional(), warning: z.literal('prototype-soft-budget'),
+  models: z.array(z.string()), failed: z.boolean(), signInIssue: z.literal('time').optional(), catalog: z.enum(['loading', 'unavailable']).optional(), warning: z.literal('prototype-soft-budget'),
 })
 const codec = (name: string, schema: z.ZodType) => ({
   mode: 'strict' as const, typeSymbol: `@deepseek-ai/dsh-angel-account#${name}`, create: () => schema,

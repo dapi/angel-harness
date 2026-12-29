@@ -5,6 +5,7 @@ export interface AccountView {
   generation: number
   models: string[]
   failed: boolean
+  signInIssue?: 'time'
   catalog?: 'loading' | 'unavailable'
   warning: 'prototype-soft-budget'
 }
