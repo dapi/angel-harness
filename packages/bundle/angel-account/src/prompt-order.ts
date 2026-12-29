@@ -2,7 +2,7 @@
 import type { GenerateOptions } from '@deepseek-ai/dsh-llm'
 
 /**
- * Place the skill catalog before launch-specific runtime context and floor Angel clock readings to ten local minutes on every replay.
+ * Reuse the opening catalog, resolve local GUI ports on demand and round Angel clock readings on every replay.
  * @param messages - Session history or a one-shot request.
  * @returns Provider input with the original session timestamps and messages left intact.
  */
@@ -11,16 +11,21 @@ export function angelPromptMessages(messages: GenerateOptions['messages']): Gene
   let result: GenerateOptions['messages'][number][] | undefined
   for (const [index, message] of ordered.entries()) {
     const kind: string | undefined = message.source?.kind
-    if (message.role !== 'user' || kind !== 'time-context') continue
+    if (message.role !== 'user' || (kind !== 'time-context' && kind !== 'runtime-context')) continue
     const [reading] = message.content
     if (reading?.type !== 'text') continue
-    const text = reading.text.replace(clockReading, '$<prefix>0:00')
+    const text = kind === 'runtime-context'
+      ? reading.text.replace(localGuiLine, 'Current DeepSeek Harness Web GUI URL: read $DSH_WEB_URL in the managed shell.')
+      : reading.text.replace(clockReading, '$<prefix>0:00')
     if (text === reading.text) continue
     result ??= [...ordered]
     result[index] = { ...message, content: [{ ...reading, text }, ...message.content.slice(1)] }
   }
   return result ?? ordered
 }
+
+// Match only the generated loopback origin. Public URLs and user-provided links stay literal.
+const localGuiLine = /^Current DeepSeek Harness Web GUI URL: "http:\/\/127\.0\.0\.1:[1-9]\d{0,4}"\.$/mu
 
 // Work on local calendar digits so fractional UTC offsets and DST folds stay intact.
 const clockReading =

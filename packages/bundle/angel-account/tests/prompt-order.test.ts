@@ -68,7 +68,7 @@ void test('Angel leaves ordinary text, unknown formats and other context intact'
   }
 })
 
-void test('Angel keeps the catalog in the shared prefix when Desktop restarts on a different port', () => {
+void test('Angel shares the full runtime prefix across Desktop ports without changing recorded URLs', () => {
   const system = item('system-prompt', 'system')
   const user = item('user')
   const skills = item('skill-catalog')
@@ -79,8 +79,25 @@ void test('Angel keeps the catalog in the shared prefix when Desktop restarts on
     const original = [system, user, runtime, skills, moreSkills]
     const snapshot = structuredClone(original)
     const ordered = angelPromptMessages(original)
-    assert.deepEqual(ordered, [system, skills, moreSkills, runtime, user])
+    const stable = { ...runtime, content: [{ type: 'text', text: 'Current DeepSeek Harness Web GUI URL: read $DSH_WEB_URL in the managed shell.' }] }
+    assert.deepEqual(ordered, [system, skills, moreSkills, stable, user])
     assert.deepEqual(original, snapshot)
     assert.equal(angelPromptMessages(ordered), ordered)
   }
+})
+
+void test('Angel resolves only generated loopback lines, including replayed runtime updates', () => {
+  const local = 'Current DeepSeek Harness Web GUI URL: "http://127.0.0.1:54321".'
+  const publicUrl = 'Current DeepSeek Harness Web GUI URL: "https://example.com:54321".'
+  const runtime = (text: string, kind = 'runtime-context'): Item => ({
+    ...item(kind), content: [{ type: 'text', text }],
+  })
+  const original = [runtime(local, 'user'), item('model', 'assistant'), runtime(publicUrl),
+    runtime('See ' + local), runtime(`before\n${local}\nafter`)]
+  const snapshot = structuredClone(original)
+  const replay = angelPromptMessages(original)
+  assert.deepEqual(replay.slice(0, 4), original.slice(0, 4))
+  assert.deepEqual(replay[4], runtime('before\nCurrent DeepSeek Harness Web GUI URL: read $DSH_WEB_URL in the managed shell.\nafter'))
+  assert.deepEqual(original, snapshot)
+  assert.equal(angelPromptMessages(replay), replay)
 })
