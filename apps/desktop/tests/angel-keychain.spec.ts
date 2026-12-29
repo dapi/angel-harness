@@ -35,3 +35,32 @@ it('does not expose native error details or deliver after disconnect', async () 
   await answerAngelKeychain(child, request, async () => { child.connected = false; return 'synthetic' })
   expect(child.send).toHaveBeenCalledTimes(1)
 })
+
+it('keeps only encrypted data on disk and refuses plaintext fallback when Windows protection fails', async () => {
+  const { mkdtemp, readFile, readdir, rm } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { windowsExchange } = await import('../src/angel-keychain.ts')
+  const dir = await mkdtemp(join(tmpdir(), 'angel-dpapi-'))
+  const path = join(dir, 'account.dpapi')
+  const protection = {
+    isEncryptionAvailable: () => true,
+    encryptString: vi.fn(() => Buffer.from('protected')),
+    decryptString: vi.fn(() => 'synthetic'),
+  }
+  try {
+    expect(await windowsExchange(path, protection, 'read', '')).toBeNull()
+    await windowsExchange(path, protection, 'write', 'synthetic')
+    expect(await readFile(path, 'utf8')).toBe('protected')
+    expect(await windowsExchange(path, protection, 'read', '')).toBe('synthetic')
+    protection.isEncryptionAvailable = () => false
+    await expect(windowsExchange(path, protection, 'write', 'new')).rejects.toThrow()
+    await expect(windowsExchange(path, protection, 'read', '')).rejects.toThrow()
+    expect(await readFile(path, 'utf8')).toBe('protected')
+    await windowsExchange(path, protection, 'erase', '')
+    await windowsExchange(path, protection, 'erase', '')
+    expect(await readdir(dir)).toEqual([])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

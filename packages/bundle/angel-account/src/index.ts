@@ -89,14 +89,15 @@ export default class AngelAccount extends TypertRemoteService {
       : config.privateRuntimeDir || join(homedir(), '.angel', 'account-runtime')
     if (
       useKeychain &&
-      (process.platform !== 'darwin' ||
+      ((process.platform !== 'darwin' && !(process.platform === 'win32' && process.arch === 'x64'
+        && process.env.ANGEL_DESKTOP_DPAPI === '1')) ||
         config.allowLoopbackHttp ||
         !usesAuthentik ||
         config.clientId !== 'angel-desktop' ||
         config.gatewayOrigin !== 'https://api.angelagency.ru' ||
         config.inferenceOrigin !== 'https://gateway.angelagency.ru')
     ) {
-      throw new Error('Angel Keychain requires the production account endpoints on macOS')
+      throw new Error('Angel Desktop requires secure storage and production account endpoints')
     }
     ctx.typert.remotes.register(accountRemoteInfo)
     const inferenceOrigin = config.inferenceOrigin ?? config.gatewayOrigin

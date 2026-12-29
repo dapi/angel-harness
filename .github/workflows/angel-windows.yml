@@ -42,3 +42,6 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
+      - name: Verify Windows account enrollment and DPAPI session lifecycle
+        if: runner.os == 'Windows'
+        run: node apps/desktop/tests/fixtures/angel-windows-smoke.mjs

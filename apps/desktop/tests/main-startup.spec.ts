@@ -3269,6 +3269,10 @@ describe('desktop main startup', () => {
     ['darwin', 'arm64', false, 'mac-arm64', undefined, false],
     ['darwin', 'x64', true, 'mac-arm64', undefined, false],
     ['win32', 'x64', true, 'mac-arm64', undefined, false],
+    ['win32', 'x64', true, 'win-x64', undefined, true],
+    ['win32', 'x64', true, 'win-x64', '1', false],
+    ['win32', 'x64', false, 'win-x64', undefined, false],
+    ['win32', 'arm64', true, 'win-x64', undefined, false],
   ] as const)('scopes managed Angel to %s/%s, package=%s, target=%s, dev=%s', async (platform, arch, packaged, target, dev, managed) => {
     vi.stubGlobal('process', { ...process, platform, arch })
     vi.stubEnv('DSH_DESKTOP_DEV_APP', dev)
@@ -3289,6 +3293,7 @@ describe('desktop main startup', () => {
     expect(harness.applyRelease).toHaveBeenCalledExactlyOnceWith(managed, localVoice)
     expect(harness.hosts[0]!.environment?.ANGEL_DESKTOP_LOCAL_VOICE).toBe(localVoice ? '1' : '0')
     expect(harness.hosts[0]!.environment).toMatchObject({ ANGEL_DESKTOP_MANAGED_ACCOUNT: managed ? '1' : '0',
+      ANGEL_DESKTOP_DPAPI: managed && platform === 'win32' ? '1' : '0',
       ANGEL_DESKTOP_CALLBACK_PORT: managed ? '5531' : '' })
     expect(harness.hosts[0]!.environment?.ANGEL_CALLBACK_PORT).toBeUndefined()
     expect(process.env.ANGEL_DESKTOP_CALLBACK_PORT).toBe('33931')

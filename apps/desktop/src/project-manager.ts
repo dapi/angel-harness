@@ -100,7 +100,7 @@ export class DesktopProjectManager {
 
   /**
    * Load application metadata and prepare the external plugin profile without installing packages.
-   * @param managedAngelAccount - Enroll a packaged Apple Silicon profile in the bundled account layer once.
+   * @param managedAngelAccount - Enroll a supported packaged Desktop profile in the bundled account layer once.
    * @param localVoice - Enroll a packaged desktop profile in the bundled local voice layer once.
    */
   async applyRelease(managedAngelAccount = false, localVoice = false): Promise<void> {

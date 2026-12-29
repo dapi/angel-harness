@@ -244,7 +244,8 @@ export class DesktopHostProcess {
     child.stderr?.on('data', (chunk: string) => { this.stderr = (this.stderr + chunk).slice(-MAX_HOST_DIAGNOSTIC_CHARS) })
     child.stdout?.pipe(process.stdout)
     child.on('message', (message: unknown) => {
-      if (this.environment.ANGEL_DESKTOP_KEYCHAIN_XPC === '1' && typeof message === 'object' && message !== null
+      if ((this.environment.ANGEL_DESKTOP_KEYCHAIN_XPC === '1' || this.environment.ANGEL_DESKTOP_DPAPI === '1')
+        && typeof message === 'object' && message !== null
         && 'type' in message && message.type === 'angel-keychain') {
         void answerAngelKeychain(child, message)
         return

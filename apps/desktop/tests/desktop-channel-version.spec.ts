@@ -93,7 +93,7 @@ it('accepts a stable prerelease in an unsigned Windows x64 configuration', () =>
   }, 'win32', 'x64')
   expect(config.extraMetadata).toMatchObject({ version, dshAngelLocalVoice: true })
   expect(config.extraMetadata).not.toHaveProperty('dshAngelReturnQualifiedTarget')
-  expect(config.extraMetadata).not.toHaveProperty('dshAngelManagedAccountTarget')
+  expect(config.extraMetadata.dshAngelManagedAccountTarget).toBe('win-x64')
   expect(config.extraMetadata.dshBuildTime).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
   expect(config.publish).toBeNull()
 })

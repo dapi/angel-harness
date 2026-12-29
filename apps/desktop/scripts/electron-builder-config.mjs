@@ -125,7 +125,7 @@ export function createElectronBuilderConfig(
       ...(pilot ? { dshAngelUpdateOrigin: pilotOrigin, dshAngelKeychainXpc: true } : {}),
       ...(update !== undefined && env.ANGEL_DESKTOP_UPDATE_ORIGIN !== undefined ? { dshAngelUpdateOrigin: update.origin } : {}),
       ...(angelReturnQualified ? { dshAngelReturnQualifiedTarget: target } : {}),
-      ...(target === 'mac-arm64' ? { dshAngelManagedAccountTarget: target } : {}),
+      ...(target === 'mac-arm64' || target === 'win-x64' ? { dshAngelManagedAccountTarget: target } : {}),
       ...(policy === undefined ? {} : { dshMandatoryUpdatePolicy: policy }),
       ...buildVersion === productVersion ? {} : { version: buildVersion },
       ...packaged === undefined ? {} : { dshBuildCommit: packaged.commit, dshBuildDirty: packaged.dirty },
