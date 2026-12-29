@@ -34,3 +34,36 @@ void test('Angel respects input, tool and context boundaries', () => {
     assert.equal(angelPromptMessages(messages), messages)
   }
 })
+
+function clockMessage(local: string, kind = 'time-context'): Item {
+  const text = `Time sampled while preparing turn 1, step 1: ${local}+05:45[Asia/Kathmandu]\nElapsed since the preceding model-visible message: 7s.`
+  return { ...item(kind), content: [{ type: 'text', text }] }
+}
+
+void test('Angel shares ten-minute readings across sessions and replays without changing the recorded time', () => {
+  const first = clockMessage('2026-12-28T23:59:59')
+  const user = item('user')
+  const runtime = item('runtime-context')
+  const later = clockMessage('2026-12-29T00:09:59')
+  const input = [user, runtime, first, later]
+  const snapshot = structuredClone(input)
+  const expected = [runtime, user, clockMessage('2026-12-28T23:50:00'), clockMessage('2026-12-29T00:00:00')]
+  const replay = angelPromptMessages(input)
+  assert.deepEqual(replay, expected)
+  assert.deepEqual(angelPromptMessages(input), expected)
+  assert.deepEqual(input, snapshot)
+  assert.equal(angelPromptMessages(replay), replay)
+  assert.deepEqual(angelPromptMessages([clockMessage('2026-12-29T00:00:01')]), [expected[3]])
+  const boundary = [clockMessage('2026-12-29T00:10:00')]
+  assert.equal(angelPromptMessages(boundary), boundary)
+  assert.deepEqual(angelPromptMessages([clockMessage('2026-12-29T00:19:59')]), boundary)
+})
+
+void test('Angel leaves ordinary text, unknown formats and other context intact', () => {
+  const input = [clockMessage('2026-12-28T23:59:59', 'user'), clockMessage('2026-12-28T23:59:59', 'runtime-context'),
+    clockMessage('not-a-clock'), clockMessage('2026-12-28T25:59:59'), item('time-context')]
+  for (const message of input) {
+    const single = [message]
+    assert.equal(angelPromptMessages(single), single)
+  }
+})

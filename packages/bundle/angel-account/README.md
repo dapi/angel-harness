@@ -43,7 +43,7 @@ Indirectly, through authorization and selection of an LLM provider without addin
 
 #### KV Cache effect
 
-For Angel model requests, the adapter moves runtime context and the skill catalog immediately following the opening user message ahead of that message. It applies the same order on replay so new chats can reuse a common prompt prefix. The saved conversation and later turns keep their original order. Changing the selected gateway model or account can change provider-owned request handling; provider cache availability is not guaranteed by account state.
+For Angel model requests, the adapter moves runtime context and the skill catalog immediately following the opening user message ahead of that message. It applies the same order on replay so new chats can reuse a common prompt prefix. The saved conversation and later turns keep their original order. For Angel requests and replays, the adapter rounds each time-context reading down to the start of its local ten-minute interval. The model can see a time up to ten minutes behind the recorded reading. The session retains the exact time, and the adapter preserves the UTC offset, time zone and elapsed duration. Changing the selected gateway model or account can change provider-owned request handling; provider cache availability is not guaranteed by account state.
 
 ## Known Limitations and Deferred Work
 
