@@ -2,11 +2,12 @@
 import { createRequire } from 'node:module'
 import type { Transcript } from '@deepseek-ai/dsh-experimental-speech-to-text/types'
 import type { Config } from './config.ts'
-import { validateInput } from './input.ts'
+import { languages, validateInput, whisperLanguages } from './input.ts'
 
 /** Verified files and validated inference settings sent by the Host. */
 export interface InferenceConfig extends Config {
   readonly model: string
+  readonly decoder?: string | undefined
   readonly tokens: string
   readonly vad: string
 }
@@ -39,22 +40,28 @@ interface Sherpa {
 export function createTranscriber(config: InferenceConfig): (audio: Uint8Array, language: string) => Transcript {
   // sherpa-onnx-node publishes a CommonJS Node-API binding with JSDoc but no declarations.
   const sherpa = createRequire(import.meta.url)('sherpa-onnx-node') as Sherpa
+  const whisper = config.modelFamily === 'whisper'
+  if (whisper && !config.decoder) throw new Error('Whisper decoder path is required')
+  const hint = { language: whisper ? '' : 'auto' }
+  const nativeModel = whisper
+    ? { whisper: Object.assign(hint, { encoder: config.model, decoder: config.decoder, task: 'transcribe' }) }
+    : { senseVoice: Object.assign(hint, { model: config.model, useInverseTextNormalization: 1 }) }
   const nativeConfig = {
     featConfig: { sampleRate: 16000, featureDim: 80 },
-    modelConfig: { senseVoice: { model: config.model, language: 'auto', useInverseTextNormalization: 1 },
-      tokens: config.tokens, numThreads: config.threads, provider: 'cpu', debug: 0 },
+    modelConfig: { ...nativeModel, tokens: config.tokens, numThreads: config.threads, provider: 'cpu', debug: 0 },
   }
+  const segmentSeconds = whisper ? Math.min(config.segmentSeconds, 30) : config.segmentSeconds
   const recognizer = new sherpa.OfflineRecognizer(nativeConfig)
   const detector = new sherpa.Vad({
     sileroVad: { model: config.vad, threshold: config.vadThreshold, minSilenceDuration: config.minSilenceSeconds,
-      minSpeechDuration: config.minSpeechSeconds, maxSpeechDuration: config.segmentSeconds, windowSize: 512 },
+      minSpeechDuration: config.minSpeechSeconds, maxSpeechDuration: segmentSeconds, windowSize: 512 },
     sampleRate: 16000, numThreads: config.threads, provider: 'cpu', debug: 0,
-  }, config.segmentSeconds + config.minSilenceSeconds + 1)
+  }, segmentSeconds + config.minSilenceSeconds + 1)
   return (audio, language) => {
-    const audioSeconds = validateInput(audio, language, config.maxAudioBytes)
+    const audioSeconds = validateInput(audio, language, config.maxAudioBytes, whisper ? whisperLanguages : languages)
     const pcm = new DataView(audio.buffer, audio.byteOffset + 44, audio.byteLength - 44)
     const samples = Float32Array.from({ length: pcm.byteLength / 2 }, (_, i) => pcm.getInt16(i * 2, true) / 32768)
-    nativeConfig.modelConfig.senseVoice.language = language
+    hint.language = whisper && language === 'auto' ? '' : language
     recognizer.setConfig(nativeConfig)
     detector.reset()
     const started = performance.now(), texts: string[] = []

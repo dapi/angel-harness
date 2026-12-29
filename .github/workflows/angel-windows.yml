@@ -27,8 +27,8 @@ jobs:
         with:
           node-version: '^24.22.3'
       - run: pnpm install --frozen-lockfile
-      - name: Build unsigned Angel Harness 0.1.3 (no automatic or mandatory updates)
-        run: pnpm run package:desktop:${{ matrix.target }}:unsigned -- --build-version 0.1.3
+      - name: Build unsigned Angel Harness
+        run: pnpm run package:desktop:${{ matrix.target }}:unsigned
       - name: Record SHA256
         run: |
           Get-ChildItem apps/desktop/.desktop-build -Recurse -Force -File | Where-Object { $_.DirectoryName -match 'unsigned-artifacts$' -and $_.Extension -in '.exe', '.dmg' } | ForEach-Object {

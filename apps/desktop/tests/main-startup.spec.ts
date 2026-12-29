@@ -65,6 +65,7 @@ const harness = await vi.hoisted(async () => {
   let updateOrigin: string | undefined
   let angelReturnTarget: unknown
   let angelManagedAccountTarget: unknown
+  let angelLocalVoice: boolean | undefined
   let closeWindowsOnQuit = false
   let updateState: DesktopUpdateState = { phase: 'idle' }
   let platformDisposeDeferred: ReturnType<typeof deferred> | undefined
@@ -281,6 +282,8 @@ const harness = await vi.hoisted(async () => {
     set updateOrigin(value: string | undefined) { updateOrigin = value },
     get angelReturnTarget() { return angelReturnTarget },
     set angelReturnTarget(value: unknown) { angelReturnTarget = value },
+    get angelLocalVoice() { return angelLocalVoice },
+    set angelLocalVoice(value: boolean | undefined) { angelLocalVoice = value },
     get angelManagedAccountTarget() { return angelManagedAccountTarget },
     set angelManagedAccountTarget(value: unknown) { angelManagedAccountTarget = value },
     nextNavigation() { navigated = deferred(); return navigated.promise },
@@ -319,6 +322,7 @@ const harness = await vi.hoisted(async () => {
       updateOrigin = undefined
       angelReturnTarget = undefined
       angelManagedAccountTarget = undefined
+      angelLocalVoice = undefined
       app.getApplicationInfoForProtocol.mockReset()
       fileDrag.install.mockReset()
       fileDrag.dispose.mockReset().mockResolvedValue(undefined)
@@ -373,7 +377,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     if (path === join('desktop-test-app', 'package.json')) {
       return Promise.resolve(JSON.stringify({ dshDesktopAppId: 'com.deepseek.dsh', dshMandatoryUpdatePolicy: harness.embeddedPolicy,
         dshAngelUpdateOrigin: harness.updateOrigin,
-        dshAngelReturnQualifiedTarget: harness.angelReturnTarget, dshAngelManagedAccountTarget: harness.angelManagedAccountTarget }))
+        dshAngelReturnQualifiedTarget: harness.angelReturnTarget, dshAngelManagedAccountTarget: harness.angelManagedAccountTarget,
+        dshAngelLocalVoice: harness.angelLocalVoice }))
     }
     return encoding === undefined ? original.readFile(path) : original.readFile(path, encoding)
   }) }
@@ -3272,6 +3277,7 @@ describe('desktop main startup', () => {
     vi.stubEnv('ANGEL_DESKTOP_CALLBACK_PORT', '33931')
     harness.app.isPackaged = packaged
     harness.angelManagedAccountTarget = target
+    harness.angelLocalVoice = true
     await import('../src/main.ts')
     await harness.preparing.promise
     harness.prepared.resolve()
@@ -3279,7 +3285,9 @@ describe('desktop main startup', () => {
     harness.hosts[0]!.ready.resolve()
     await harness.navigated.promise
 
-    expect(harness.applyRelease).toHaveBeenCalledExactlyOnceWith(managed)
+    const localVoice = packaged && dev !== '1'
+    expect(harness.applyRelease).toHaveBeenCalledExactlyOnceWith(managed, localVoice)
+    expect(harness.hosts[0]!.environment?.ANGEL_DESKTOP_LOCAL_VOICE).toBe(localVoice ? '1' : '0')
     expect(harness.hosts[0]!.environment).toMatchObject({ ANGEL_DESKTOP_MANAGED_ACCOUNT: managed ? '1' : '0',
       ANGEL_DESKTOP_CALLBACK_PORT: managed ? '5531' : '' })
     expect(harness.hosts[0]!.environment?.ANGEL_CALLBACK_PORT).toBeUndefined()

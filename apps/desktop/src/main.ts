@@ -494,6 +494,9 @@ async function main(): Promise<void> {
   const managedAngelAccount = app.isPackaged && process.platform === 'darwin' && process.arch === 'arm64'
     && process.env.DSH_DESKTOP_DEV_APP !== '1' && typeof manifest === 'object' && manifest !== null
     && 'dshAngelManagedAccountTarget' in manifest && manifest.dshAngelManagedAccountTarget === 'mac-arm64'
+  const localVoice = app.isPackaged && process.env.DSH_DESKTOP_DEV_APP !== '1'
+    && typeof manifest === 'object' && manifest !== null
+    && 'dshAngelLocalVoice' in manifest && manifest.dshAngelLocalVoice === true
   const buildTime = typeof manifest === 'object' && manifest !== null && 'dshBuildTime' in manifest
     && typeof manifest.dshBuildTime === 'string' ? manifest.dshBuildTime : undefined
   const buildDate = buildTime === undefined ? undefined : new Date(buildTime)
@@ -565,6 +568,7 @@ async function main(): Promise<void> {
     const hostInspectPort = developmentHostInspectPort(development)
     const environment = { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion(),
       ANGEL_DESKTOP_MANAGED_ACCOUNT: managedAngelAccount ? '1' : '0',
+      ANGEL_DESKTOP_LOCAL_VOICE: localVoice ? '1' : '0',
       ANGEL_DESKTOP_KEYCHAIN_XPC: managedAngelAccount && 'dshAngelKeychainXpc' in manifest
         && manifest.dshAngelKeychainXpc === true ? '1' : '0',
       ANGEL_DESKTOP_CALLBACK_PORT: managedAngelAccount ? '5531' : '',
@@ -736,7 +740,7 @@ async function main(): Promise<void> {
     startup ??= (async () => {
       await navigateMain(applicationUrl)
       await backend.start(async () => {
-        await Promise.all([manager.applyRelease(managedAngelAccount), prepareHostEnvironment()])
+        await Promise.all([manager.applyRelease(managedAngelAccount, localVoice), prepareHostEnvironment()])
       })
       if (backend.host !== undefined) await openInitialWindow()
       if (backend.host !== undefined) updateJournal?.action('workspace-ready')

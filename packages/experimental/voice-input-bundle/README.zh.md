@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-此可选 Bundle 组合语音服务定义、本地 SenseVoice Provider、带认证的 Remote 与浏览器麦克风控件。随包配置默认禁用。
+此 Bundle 提供本地语音识别、带认证的 Remote 和麦克风控件。Angel Harness Desktop 默认启用它。其他 DSH 配置可在插件管理页启用。
 
 ## 目录
 
@@ -35,7 +35,7 @@ kind: "package-bundle"
 <details>
 <summary>维护者信息 — 点击展开</summary>
 
-静态 `cordis.patch.yml` 添加四个语音条目，选择 `sensevoice-local` 作为默认识别器，并通过 `dshHomePath` 提供 Provider 缓存目录。可选 Bundle 安装使插件管理器能够发现此包，但不会在默认配置中选择它。浏览器贡献拥有其生成 Remote 的挂载；稳定 API Remotes 不导入实验性代码。
+此 Bundle 提供 SenseVoice 和多语言 Whisper Base。标准 DSH 配置仍默认使用 SenseVoice。Angel Harness Desktop 默认启用此 Bundle 并使用 Whisper Base，可自动检测俄语，也可手动选择俄语。首次使用时下载并校验模型文件，识别在本机 Host 上运行，无需 API 密钥。浏览器贡献拥有其生成 Remote 的挂载；稳定 API Remotes 不导入实验性代码。
 
 </details>
 

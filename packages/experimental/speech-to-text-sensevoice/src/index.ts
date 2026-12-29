@@ -6,7 +6,7 @@ import type {} from '@deepseek-ai/dsh-subprocess'
 import type { SpeechProviderId } from '@deepseek-ai/dsh-experimental-speech-to-text/types'
 import { Config } from './config.ts'
 import { SenseVoiceWorker } from './recognizer.ts'
-import { languages } from './input.ts'
+import { languages, whisperLanguages } from './input.ts'
 
 export { Config } from './config.ts'
 export const name = 'experimental-speech-to-text-sensevoice'
@@ -22,11 +22,12 @@ export function apply(ctx: Context, config: Config): void {
     if (path !== undefined && !isAbsolute(path)) throw new Error(`SenseVoice paths must be absolute: ${path}`)
   }
   for (const origin of config.modelOrigin === undefined ? config.modelOrigins : [config.modelOrigin]) new URL(origin)
+  const whisper = config.modelFamily === 'whisper'
   const worker = new SenseVoiceWorker(ctx, config)
   const estimatedBytes = config.precision === 'int8' ? 1_000_000_000 : 2_000_000_000
   ctx.effect(() => {
     const unregister = ctx.speechToText.register({
-      info: { id: config.providerId as SpeechProviderId, name: `SenseVoiceSmall (${config.precision.toUpperCase()})`, location: 'host-local', languages, downloadSources: worker.downloadSources,
+      info: { id: config.providerId as SpeechProviderId, name: `${whisper ? 'Whisper Base' : 'SenseVoiceSmall'} (${config.precision.toUpperCase()})`, location: 'host-local', languages: whisper ? whisperLanguages : languages, downloadSources: worker.downloadSources,
         setupEstimate: { recommendedDiskBytes: estimatedBytes, expectedMemoryBytes: estimatedBytes,
           minimumMinutes: 1, maximumMinutes: 10 } },
       preparation: worker,

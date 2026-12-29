@@ -16,6 +16,7 @@ export interface DesktopElectronBuilderConfig {
   ]
   readonly extraMetadata: {
     readonly dshDesktopAppId: string
+    readonly dshAngelLocalVoice: true
     readonly dshBuildTime: string
     readonly dshAngelReturnQualifiedTarget?: 'mac-arm64' | 'mac-x64' | 'win-x64'
     readonly dshAngelManagedAccountTarget?: 'mac-arm64'

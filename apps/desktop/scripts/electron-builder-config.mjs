@@ -120,6 +120,7 @@ export function createElectronBuilderConfig(
     extraMetadata: {
       dshBuildTime: new Date().toISOString(),
       dshDesktopAppId: appId,
+      dshAngelLocalVoice: true,
       dshDesktopUpdateChannel: pilot ? 'stable' : update?.channel ?? 'nightly',
       ...(pilot ? { dshAngelUpdateOrigin: pilotOrigin, dshAngelKeychainXpc: true } : {}),
       ...(update !== undefined && env.ANGEL_DESKTOP_UPDATE_ORIGIN !== undefined ? { dshAngelUpdateOrigin: update.origin } : {}),

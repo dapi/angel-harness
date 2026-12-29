@@ -162,6 +162,25 @@ describe('desktop external plugin profile', () => {
     expect(profile.dsh.profile.bundles).toContain('@deepseek-ai/dsh-angel-account')
   })
 
+  it('enrolls the bundled voice layer once and honors a later disable', async () => {
+    const { manager } = setup()
+    const name = '@deepseek-ai/dsh-experimental-voice-input-bundle'
+    const root = manager.runtime.dsh
+    const runtime = runtimeFixture(root)
+    const bundle = writePackage(join(root, 'node_modules'), name, { dsh: { bundle: { patch: './bundle.yml' } } })
+    writeFileSync(join(bundle, 'bundle.yml'), '[]\n')
+    writeDesktopRuntime(root, runtime.release, [...runtime.sharedPackages.map(pkg => pkg.name), name])
+    const anchor = join(root, 'node_modules/@deepseek-ai/dsh/package.json')
+    const profile = manager.paths.profile
+    await manager.applyRelease()
+    await manager.applyRelease(false, true)
+    const { manifest } = readProfilePlugins({ binName: 'dsh', profileDir: profile, installAnchor: anchor })
+    expect(manifest.dsh?.profile?.bundles).toContain(name)
+    writeProfileBundles(profile, manifest, (manifest.dsh?.profile?.bundles ?? []).filter(bundleName => bundleName !== name))
+    await manager.applyRelease(false, true)
+    expect(loadProfileDirectory('dsh', profile, anchor).layers.map(layer => layer.packageName)).not.toContain(name)
+  })
+
   it.each([false, true])('discovers the installation-owned Angel bundle for an existing profile=%s', async (existing) => {
     const { manager } = setup()
     const bundle = seedBundledAngelAccount(manager)

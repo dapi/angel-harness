@@ -4,6 +4,9 @@ import { validateWave } from '@deepseek-ai/dsh-experimental-speech-to-text/wave'
 /** Language hints accepted by both provider metadata and native inference. */
 export const languages: readonly string[] = ['auto', 'zh', 'en', 'yue', 'ja', 'ko']
 
+/** Whisper hints exposed in the dictation language picker. */
+export const whisperLanguages: readonly string[] = ['auto', 'ru', 'en', 'zh', 'ja', 'ko', 'es', 'fr', 'de', 'pt']
+
 /** A request rejected before native inference; the loaded worker remains reusable. */
 export class SpeechInputError extends Error {}
 
@@ -12,10 +15,11 @@ export class SpeechInputError extends Error {}
  * @param audio - untrusted WAV request bytes.
  * @param language - requested SenseVoice language hint.
  * @param maxAudioBytes - configured worker byte limit.
+ * @param supportedLanguages - language hints accepted by the loaded model.
  * @returns validated audio duration in seconds; invalid inputs throw SpeechInputError.
  */
-export function validateInput(audio: Uint8Array, language: string, maxAudioBytes: number): number {
-  if (!languages.includes(language)) throw new SpeechInputError('Unsupported SenseVoice language')
+export function validateInput(audio: Uint8Array, language: string, maxAudioBytes: number, supportedLanguages = languages): number {
+  if (!supportedLanguages.includes(language)) throw new SpeechInputError('Unsupported speech recognition language')
   if (audio.byteLength > maxAudioBytes) throw new SpeechInputError('Speech audio exceeds the worker byte limit')
   try { return validateWave(audio, maxAudioBytes / 32000) }
   catch (error) { throw new SpeechInputError('Invalid speech WAV', { cause: error }) }
