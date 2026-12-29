@@ -45,3 +45,9 @@ jobs:
       - name: Verify Windows account enrollment and DPAPI session lifecycle
         if: runner.os == 'Windows'
         run: node apps/desktop/tests/fixtures/angel-windows-smoke.mjs
+      - name: Verify time errors and account recovery on Windows
+        if: runner.os == 'Windows'
+        run: |
+          node --import tsx/esm --test --test-name-pattern="clock guidance" packages/bundle/angel-account/tests/driver-http.test.ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm exec vitest run packages/client/ui-settings-account/tests/account.client.spec.tsx

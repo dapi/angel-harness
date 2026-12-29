@@ -7,7 +7,7 @@ import { AccountDomain, OpenIdDriver } from '../src/domain.ts'
 
 async function idp(
   t: TestContext,
-  opts: { requireIssuer?: boolean; stallDiscovery?: boolean; stallExchange?: boolean; extraScopes?: string } = {},
+  opts: { expired?: boolean; requireIssuer?: boolean; stallDiscovery?: boolean; stallExchange?: boolean; extraScopes?: string } = {},
 ) {
   let nonce: string,
     challenge: string,
@@ -56,7 +56,7 @@ async function idp(
     }
     const now = Math.floor(Date.now() / 1000)
     const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
-    const idToken = `${encode({ alg: 'RS256' })}.${encode({ iss: issuer, aud: 'lab', sub: 'synthetic-user', nonce: wrongNonce ? 'different' : nonce, iat: now, exp: now + 600 })}.synthetic-signature`
+    const idToken = `${encode({ alg: 'RS256' })}.${encode({ iss: issuer, aud: 'lab', sub: 'synthetic-user', nonce: wrongNonce ? 'different' : nonce, iat: now, exp: opts.expired ? now - 3600 : now + 600 })}.synthetic-signature`
     res.end(
       JSON.stringify({
         access_token: 'synthetic-token',
@@ -81,7 +81,9 @@ async function idp(
   const issuer = `http://127.0.0.1:${address.port}`
   const driver = new OpenIdDriver(issuer, 'lab', true, opts.extraScopes)
   const begin = async (port = 0, locale: 'ru' | 'en' = 'en', signal?: AbortSignal) => {
-    const attempt = await driver.begin(port, { locale, target: 'web' }, signal)
+    return capture(await driver.begin(port, { locale, target: 'web' }, signal))
+  }
+  const capture = <T extends { url: string; cancel(): void | Promise<void> }>(attempt: T) => {
     t.after(() => attempt.cancel())
     const auth = new URL(attempt.url).searchParams
     nonce = auth.get('nonce') ?? ''
@@ -100,6 +102,7 @@ async function idp(
     issuer,
     driver,
     begin,
+    capture,
     discovery: discovery.promise,
     exchange: exchange.promise,
     get exchanges() {
@@ -228,6 +231,33 @@ test('browser return does not confirm a token response with a mismatched OIDC no
   assert.equal(f.exchanges, 1)
   await assert.rejects(fetch(attempt.redirect))
 })
+
+for (const expired of [true, false]) {
+  test(`only an invalid token timestamp shows clock guidance (expired=${expired})`, async (t) => {
+    const f = await idp(t, { expired })
+    const domain = new AccountDomain(
+      { issuer: f.issuer, gatewayOrigin: f.issuer },
+      {
+        load: async () => undefined,
+        save: async () => assert.fail('unexpected credential write'),
+        delete: async () => {},
+        blockReuse: async () => {},
+      },
+      f.driver,
+    )
+    t.after(() => domain.dispose())
+    const attempt = f.capture(await domain.beginLogin(0))
+    if (!expired) f.wrongNonce()
+    const rejected = assert.rejects(attempt.wait, /sign-in failed or cancelled/)
+    await fetch(attempt.callback({ state: attempt.state, code: 'synthetic-code' }))
+    await rejected
+    assert.equal(domain.snapshot().state, 'signinrequired')
+    assert.equal(domain.snapshot().signInIssue, expired ? 'time' : undefined)
+    const retry = await domain.beginLogin(0)
+    assert.equal(domain.snapshot().signInIssue, undefined)
+    await retry.cancel()
+  })
+}
 
 test('cancelling discovery releases the account before a listener starts', async (t) => {
   const f = await idp(t, { stallDiscovery: true })

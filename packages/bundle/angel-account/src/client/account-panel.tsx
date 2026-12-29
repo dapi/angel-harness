@@ -93,6 +93,8 @@ function AccountPanel({ t, useAccount, signIn, cancel, signOut, refresh, acceptI
         <p role="alert">{t('catalogFailed')}</p>
       ) : status === 'accessUnavailable' ? (
         <p role="alert">{t('accessFailed')}</p>
+      ) : view?.signInIssue === 'time' ? (
+        <p role="alert">{t('timeError')}</p>
       ) : failed || view?.failed ? (
         <p role="alert">{t('failed')}</p>
       ) : null}
@@ -344,7 +346,9 @@ export function apply(ctx: Context): void {
                   ? 'settings'
                   : 'sign-in'
             const label = t(kind === 'pending' ? 'menuPending' : kind === 'settings' ? 'title' : 'menuSignIn')
-            if (action?.kind !== kind || action.label !== label) action = { kind, label }
+            const failureId = snapshot.view?.signInIssue === 'time' ? snapshot.view.generation : undefined
+            if (action?.kind !== kind || action.label !== label || action.failureId !== failureId)
+              action = { kind, label, ...(failureId === undefined ? {} : { failureId }) }
             return action
           },
           subscribe: (listener) => {

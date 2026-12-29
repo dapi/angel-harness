@@ -4,6 +4,8 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 
 /** Localized footer action and the current state of its sign-in operation. */
 export interface PrimaryAccountAction {
+  /** Failed attempt whose recovery instructions should be shown once. */
+  readonly failureId?: number
   readonly label: string
   readonly kind: 'sign-in' | 'pending' | 'settings'
 }
