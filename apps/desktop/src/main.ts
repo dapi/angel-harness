@@ -491,9 +491,10 @@ async function main(): Promise<void> {
   const angelUpdateTarget = updateOrigin !== undefined && (process.platform === 'darwin' || process.platform === 'win32')
     && (process.arch === 'arm64' || process.arch === 'x64') ? { channel: 'stable', platform: process.platform, arch: process.arch } as const : undefined
   angelUpdateEnabled = angelUpdateTarget !== undefined
-  const managedAngelAccount = app.isPackaged && process.platform === 'darwin' && process.arch === 'arm64'
-    && process.env.DSH_DESKTOP_DEV_APP !== '1' && typeof manifest === 'object' && manifest !== null
-    && 'dshAngelManagedAccountTarget' in manifest && manifest.dshAngelManagedAccountTarget === 'mac-arm64'
+  const managedAngelAccount = app.isPackaged && process.env.DSH_DESKTOP_DEV_APP !== '1'
+    && typeof manifest === 'object' && manifest !== null && 'dshAngelManagedAccountTarget' in manifest
+    && ((process.platform === 'darwin' && process.arch === 'arm64' && manifest.dshAngelManagedAccountTarget === 'mac-arm64')
+      || (process.platform === 'win32' && process.arch === 'x64' && manifest.dshAngelManagedAccountTarget === 'win-x64'))
   const buildTime = typeof manifest === 'object' && manifest !== null && 'dshBuildTime' in manifest
     && typeof manifest.dshBuildTime === 'string' ? manifest.dshBuildTime : undefined
   const buildDate = buildTime === undefined ? undefined : new Date(buildTime)
@@ -565,7 +566,8 @@ async function main(): Promise<void> {
     const hostInspectPort = developmentHostInspectPort(development)
     const environment = { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion(),
       ANGEL_DESKTOP_MANAGED_ACCOUNT: managedAngelAccount ? '1' : '0',
-      ANGEL_DESKTOP_KEYCHAIN_XPC: managedAngelAccount && 'dshAngelKeychainXpc' in manifest
+      ANGEL_DESKTOP_DPAPI: managedAngelAccount && process.platform === 'win32' ? '1' : '0',
+      ANGEL_DESKTOP_KEYCHAIN_XPC: managedAngelAccount && process.platform === 'darwin' && 'dshAngelKeychainXpc' in manifest
         && manifest.dshAngelKeychainXpc === true ? '1' : '0',
       ANGEL_DESKTOP_CALLBACK_PORT: managedAngelAccount ? '5531' : '',
     }

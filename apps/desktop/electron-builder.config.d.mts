@@ -18,7 +18,7 @@ export interface DesktopElectronBuilderConfig {
     readonly dshDesktopAppId: string
     readonly dshBuildTime: string
     readonly dshAngelReturnQualifiedTarget?: 'mac-arm64' | 'mac-x64' | 'win-x64'
-    readonly dshAngelManagedAccountTarget?: 'mac-arm64'
+    readonly dshAngelManagedAccountTarget?: 'mac-arm64' | 'win-x64'
     readonly dshAngelKeychainXpc?: true
   }
   readonly asarUnpack: readonly string[]

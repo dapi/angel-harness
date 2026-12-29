@@ -1,5 +1,6 @@
 /** Host-only persistence for Angel OAuth grants. */
 import { spawn } from 'node:child_process'
+import { createServer } from 'node:net'
 import { constants } from 'node:fs'
 import { mkdir, rmdir, open, stat, unlink } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
@@ -122,6 +123,23 @@ async function claimPass(entry: string, privateRuntimeDir: string): Promise<Prof
 async function claimKeychain(entry: string, privateRuntimeDir: string): Promise<ProfileClaim> {
   await mkdir(privateRuntimeDir, { recursive: true, mode: 0o700 })
   const key = createHash('sha256').update(keychainService).update('\0').update(entry).digest('hex')
+  if (process.platform === 'win32') {
+    // A local named pipe holds no data. Windows releases it even after a Host crash.
+    const name = createHash('sha256').update(privateRuntimeDir.toLowerCase()).update(key).digest('hex')
+    const lock = createServer(socket => socket.destroy())
+    await new Promise<void>((resolve, reject) => {
+      lock.once('error', reject)
+      lock.listen('\\\\.\\pipe\\angel-account-' + name, () => {
+        lock.off('error', reject)
+        resolve()
+      })
+    })
+    lock.unref()
+    return {
+      release: () => new Promise<void>(resolve => lock.close(() => resolve())),
+      tombstone: join(privateRuntimeDir, key + '.signedout'),
+    }
+  }
   const path = join(privateRuntimeDir, `${key}.lock`)
   const handle = await open(path, constants.O_RDWR | constants.O_CREAT | constants.O_NOFOLLOW, 0o600)
   try {
@@ -250,6 +268,8 @@ class OwnedGrantStore implements SecureStore {
         } finally {
           await marker.close()
         }
+        // Windows cannot fsync directory descriptors. The marker itself was flushed above.
+        if (process.platform === 'win32') return
         const directory = await open(dirname(tombstone), 'r')
         try {
           await directory.sync()
@@ -344,19 +364,21 @@ function helperRequest(operation: 'read' | 'write' | 'erase', value = ''): Promi
 }
 
 async function openKeychainEntry(service: string, account: string): Promise<KeychainEntry> {
-  if (process.platform !== 'darwin') throw new Error('Keychain requires macOS')
-  if (process.env.ANGEL_DESKTOP_KEYCHAIN_XPC === '1' && account === 'angel/oauth/gateway-desktop-authentik') {
+  const windows = process.platform === 'win32' && process.arch === 'x64' && process.env.ANGEL_DESKTOP_DPAPI === '1'
+  const xpc = process.platform === 'darwin' && process.env.ANGEL_DESKTOP_KEYCHAIN_XPC === '1'
+  if ((windows || xpc) && account === 'angel/oauth/gateway-desktop-authentik') {
     return {
       getPassword: () => helperRequest('read'),
       async setPassword(value) { await helperRequest('write', value) },
       async deleteCredential() { await helperRequest('erase'); return true },
     }
   }
+  if (process.platform !== 'darwin') throw new Error('Desktop storage unavailable')
   const { AsyncEntry } = await import('@napi-rs/keyring')
   return new AsyncEntry(service, account)
 }
 
-/** A dedicated generic password in the current macOS user's login Keychain. */
+/** A private Desktop grant in macOS Keychain or Windows DPAPI storage. */
 export class KeychainGrantStore extends OwnedGrantStore {
   private constructor(records: RecordStore, locality: ProfileClaim) {
     super(records, locality)
@@ -379,7 +401,7 @@ export class KeychainGrantStore extends OwnedGrantStore {
     try {
       item = await openEntry(keychainService, entry)
     } catch {
-      throw new SecureStoreError('macOS Keychain unavailable', 'ANGEL_STORE_UNAVAILABLE')
+      throw new SecureStoreError('Desktop credential store unavailable', 'ANGEL_STORE_UNAVAILABLE')
     }
     return new KeychainGrantStore(
       {
@@ -388,7 +410,7 @@ export class KeychainGrantStore extends OwnedGrantStore {
             return (await item.getPassword()) ?? undefined
           } catch {
             throw new SecureStoreError(
-              'macOS Keychain entry unavailable; unlock the login Keychain and retry',
+              'Desktop credential store entry unavailable',
               'ANGEL_STORE_UNAVAILABLE',
             )
           }
@@ -397,14 +419,14 @@ export class KeychainGrantStore extends OwnedGrantStore {
           try {
             await item.setPassword(record)
           } catch {
-            throw new SecureStoreError('macOS Keychain credential write failed', 'ANGEL_STORE_WRITE_FAILED')
+            throw new SecureStoreError('Desktop credential store credential write failed', 'ANGEL_STORE_WRITE_FAILED')
           }
         },
         async erase() {
           try {
             await item.deleteCredential()
           } catch {
-            throw new SecureStoreError('macOS Keychain credential deletion failed', 'ANGEL_STORE_DELETE_FAILED')
+            throw new SecureStoreError('Desktop credential store credential deletion failed', 'ANGEL_STORE_DELETE_FAILED')
           }
         },
       },
