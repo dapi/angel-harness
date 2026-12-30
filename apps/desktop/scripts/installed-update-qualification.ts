@@ -133,7 +133,8 @@ const ACTIONS = new Set(['started', 'workspace-ready', 'workspace-failed', 'chec
 const PHASES = new Set(['idle', 'checking', 'available', 'downloading', 'verifying', 'installing', 'ready', 'error'])
 const OPERATIONS = new Set(['check', 'download', 'install'])
 const ERROR_CODES = new Set(['ETIMEDOUT', 'ENOSPC', 'ERR_INTERNET_DISCONNECTED', 'ERR_CONNECTION_RESET',
-  'ERR_CONNECTION_CLOSED', 'ERR_NAME_NOT_RESOLVED', 'ERR_UPDATER_INVALID_SIGNATURE', 'ERR_UPDATER_CHECKSUM_MISMATCH', 'UNCLASSIFIED'])
+  'ERR_CONNECTION_CLOSED', 'ERR_NAME_NOT_RESOLVED', 'ERR_UPDATER_INVALID_SIGNATURE', 'ERR_UPDATER_CHECKSUM_MISMATCH',
+  'UPDATE_REVOKED', 'UPDATE_ADMISSION_UNAVAILABLE', 'UNCLASSIFIED'])
 const STAGES = ['original-workspace', 'first-download', 'transfer-started', 'download-failed',
   'manual-retry', 'download-ready', 'install-confirmed', 'original-quit', 'successor-started', 'successor-workspace'] as const
 

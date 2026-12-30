@@ -107,13 +107,13 @@ describe('installed-update qualification materials', () => {
     })
   })
 
-  it('requires a fresh retry and readiness after a later failure', async () => {
+  it.each(['revoked', 'unavailable'] as const)('requires fresh readiness after %s admission', async (admissionFailure) => {
     await fixture(async (directory) => {
       const journal = new DesktopUpdateJournal(directory, versions[0])
       failedDownload(journal)
       journal.action('download-requested')
       journal.state({ phase: 'ready', version: versions[1] })
-      journal.state({ phase: 'error', failedOperation: 'install', version: versions[1] })
+      journal.state({ phase: 'error', failedOperation: 'install', version: versions[1], admissionFailure })
       journal.action('install-confirmed')
       journal.action('quit-requested')
       new DesktopUpdateJournal(directory, versions[1]).action('workspace-ready')

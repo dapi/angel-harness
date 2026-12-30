@@ -24,7 +24,9 @@ export function desktopUpdateJournalState(state: DesktopUpdateState): object {
     ...(state.phase === 'downloading' && state.percent !== undefined ? { percent: Math.floor(state.percent) } : {}),
     ...(state.phase === 'error' ? {
       failedOperation: state.failedOperation,
-      errorCode: ERROR_CODES.find(code => state.message?.includes(code)) ?? 'UNCLASSIFIED',
+      errorCode: state.failedOperation === 'install' && state.admissionFailure === 'revoked' ? 'UPDATE_REVOKED'
+        : state.failedOperation === 'install' && state.admissionFailure === 'unavailable' ? 'UPDATE_ADMISSION_UNAVAILABLE'
+          : ERROR_CODES.find(code => state.message?.includes(code)) ?? 'UNCLASSIFIED',
     } : {}),
   }
 }

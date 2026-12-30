@@ -51,3 +51,11 @@ describe('desktop qualification update journal', () => {
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
 })
+
+it.each([
+  ['revoked', 'UPDATE_REVOKED'],
+  ['unavailable', 'UPDATE_ADMISSION_UNAVAILABLE'],
+] as const)('classifies %s without parsing localized admission messages', (admissionFailure, errorCode) => {
+  const state = { phase: 'error', failedOperation: 'install', admissionFailure, message: 'ETIMEDOUT private-data' } as const
+  expect(desktopUpdateJournalState(state)).toEqual({ phase: 'error', failedOperation: 'install', errorCode })
+})

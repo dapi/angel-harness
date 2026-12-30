@@ -59,6 +59,8 @@ export interface DesktopUpdateState {
   readonly technicalDetails?: string
   readonly percent?: number
   readonly failedOperation?: 'check' | 'download' | 'install' | 'configuration'
+  /** Explicit installer admission decision, independent of localized error text. */
+  readonly admissionFailure?: 'revoked' | 'unavailable'
   /** Main-owned preparation cause; UI wording is selected by the active locale. */
   readonly preparationFailure?: DesktopUpdatePreparationFailureKind
   /** Current filesystem failure, independent of previous cache cleanup attempts. */

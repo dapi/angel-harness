@@ -82,7 +82,7 @@ export class DesktopUpdateCoordinator {
     private readonly currentVersion: () => string = () => app.getVersion(),
     private readonly downloadResult?: (success: boolean, reason?: string) => void,
     private channel: DesktopUpdateChannel = 'nightly',
-    private readonly discard: (updater: AppUpdater) => Promise<void> = discardDesktopUpdate,
+    private readonly discard: (updater: AppUpdater, revokedVersion?: string) => Promise<void> = discardDesktopUpdate,
     private readonly installPolicy?: DesktopUpdateInstallPolicy,
   ) {
     if (updater === autoUpdater) {
@@ -255,9 +255,10 @@ export class DesktopUpdateCoordinator {
             if (decision === 'revoked') {
               this.release = { kind: 'none' }
               this.cancellation = undefined
-              await this.discard(this.updater)
+              await this.discard(this.updater, version)
             }
-            return this.setState({ phase: 'error', version, failedOperation: 'install', message: this.installPolicy.failureMessage(decision) })
+            return this.setState({ phase: 'error', version, failedOperation: 'install', admissionFailure: decision,
+              message: this.installPolicy.failureMessage(decision) })
           }
         }
         this.assertLive()

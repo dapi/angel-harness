@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -59,4 +60,26 @@ it('reports log-write failure separately without restoring a retired target', as
   recordUpdateCleanupFailure(file, { operation: 'list', path: '/retired/cache', error: new Error('unreadable') })
   expect(error).toHaveBeenCalledWith('desktop update: could not persist cleanup warning',
     expect.objectContaining({ operation: 'list', path: '/retired/cache' }), expect.any(Error))
+})
+
+it.each([
+  ['1.2.3', 'revoked', false],
+  ['1.2.3', 'different baseline', true],
+  ['1.2.4', 'revoked', true],
+  [undefined, 'revoked', true],
+] as const)('checks version %s and archive contents %s before deleting the macOS baseline', async (version, bytes, keep) => {
+  const root = await mkdtemp(join(tmpdir(), 'update-baseline-'))
+  roots.push(root)
+  const pending = join(root, 'pending')
+  environment.logs = join(root, 'logs')
+  await mkdir(pending)
+  const archive = join(root, 'update.zip')
+  await writeFile(archive, bytes)
+  await writeFile(join(pending, 'candidate.zip'), 'revoked')
+  const helper = { cacheDir: root, cacheDirForPendingUpdate: pending, versionInfo: { version: '1.2.3' },
+    _downloadedFileInfo: { sha512: createHash('sha512').update('revoked').digest('base64') } }
+  await discardDesktopUpdate({ downloadedUpdateHelper: helper } as object as AppUpdater, version)
+  expect(await fs.readdir(pending)).toEqual([])
+  if (keep) expect(await readFile(archive, 'utf8')).toBe(bytes)
+  else await expect(fs.stat(archive)).rejects.toMatchObject({ code: 'ENOENT' })
 })
