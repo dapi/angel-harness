@@ -75,6 +75,8 @@ export type QuotaNoticeCode = 'QUOTA' | 'ACCOUNT_QUOTA'
 export interface QuotaNoticeState {
   /** Stable failure code retained in the Session log. */
   code: QuotaNoticeCode
+  /** Whether the Gateway reported an exhausted monetary budget. */
+  budget?: boolean
   /** Per-publication sequence; the host keys its surface by it. */
   seq: number
 }

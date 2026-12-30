@@ -2697,6 +2697,14 @@ describe('ChatView', () => {
     expect(within(cancelledDisclosure).getByRole('status').textContent).toContain('重试已取消')
   })
 
+  it('explains a Gateway budget refusal without showing provider details', () => {
+    const message = '402: {"type":"budget_exceeded","code":"insufficient_quota","message":"private"}'
+    const h = makeHarness({ nodes: [user(1, 'try'), { ...turnError(2, 'QUOTA'), message }] })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByRole('status').textContent).toContain('预算已用尽')
+    expect(view.container.textContent).not.toContain('private')
+  })
+
   it('renders every terminal failure inline with neutral quota copy and no transient notice', () => {
     const h = makeHarness({ nodes: [
       user(1, 'try'), turnError(2, 'AUTH'), turnError(3), turnError(4, 'QUOTA'), turnError(5, 'ACCOUNT_QUOTA'),

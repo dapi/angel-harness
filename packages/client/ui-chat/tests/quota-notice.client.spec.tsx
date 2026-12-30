@@ -34,10 +34,10 @@ afterEach(async () => {
 })
 
 /** One live `turn/end` failure entry for a session event window. */
-const quotaEntry = (seq: number, code: string): SessionLiveEventEntry => ({
+const quotaEntry = (seq: number, code: string, message = 'balance'): SessionLiveEventEntry => ({
   type: 'event', event: {
     type: 'turn/end', seq: seq as SessionSeq, time: seq,
-    data: { turn: 0, reason: { kind: 'error', error: { code, message: 'balance' } } },
+    data: { turn: 0, reason: { kind: 'error', error: { code, message } } },
   },
 })
 
@@ -124,6 +124,10 @@ describe('frame-wide quota notices', () => {
     expect(notice.getSnapshot()).toMatchObject({ code: 'QUOTA' })
     // An unretained later notice rekeys the surface so its display restarts.
     expect(notice.getSnapshot()?.seq).not.toBe(first)
+    await b.runtime.sessions.appendEvent(SID, quotaEntry(2, 'QUOTA', '402: {"type":"budget_exceeded","code":"insufficient_quota"}'))
+    expect(notice.getSnapshot()?.budget).toBe(true)
+    await b.runtime.sessions.appendEvent(SID, quotaEntry(3, 'QUOTA', '402: invalid'))
+    expect(notice.getSnapshot()?.budget).toBe(false)
   })
 
   it('publishes only while a reference retains the Session Conversation', async () => {
