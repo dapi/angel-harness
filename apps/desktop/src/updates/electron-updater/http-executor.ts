@@ -1,6 +1,7 @@
 /** Electron-native inactivity deadlines for updater checks, full downloads, and blockmap requests. */
 import { ElectronHttpExecutor } from 'electron-updater/out/electronHttpExecutor.js'
 import type { ClientRequest, IncomingMessage } from 'electron'
+import { downloadAngelArtifact } from './resumable.ts'
 import type { RequestOptions } from 'node:http'
 
 /** Retains electron-updater transport and proxy handling while bounding silent connections. */
@@ -16,6 +17,11 @@ export class DesktopUpdateHttpExecutor extends ElectronHttpExecutor {
     if (!Number.isSafeInteger(idleTimeoutMs) || idleTimeoutMs < 1000 || idleTimeoutMs > 2_147_483_647) {
       throw new Error('desktop update: HTTP idle timeout must be an integer from 1000 through 2147483647')
     }
+  }
+
+  override download(url: URL, destination: string, options: Parameters<ElectronHttpExecutor['download']>[2]): Promise<string> {
+    if (this.origin === undefined || !options.sha512) return super.download(url, destination, options)
+    return downloadAngelArtifact(this, url, destination, options)
   }
 
   override createRequest(options: RequestOptions, callback: (response: IncomingMessage) => void): ClientRequest {
