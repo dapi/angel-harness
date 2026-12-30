@@ -43,6 +43,12 @@ The signing Mac needs Apple Command Line Tools and Node headers alongside the in
 
 For the first migration, verify the app, XPC identifier, certificate and helper digest before granting Angel Keychain access to the existing OAuth item. No token export or new login is required. For the next automatic update, verify the installed app version changes, the helper bytes and CDHash stay identical, and the account restores and reloads its model catalog without a Keychain prompt. Do not change the item ACL to allow arbitrary applications. Launch the app through Finder or `open` in the user session. Running the executable directly in an SSH session can make the login Keychain unavailable.
 
+### Transient network failures
+
+After a failed Angel feed check, Desktop retries after about one minute and doubles the delay on consecutive failures up to the configured cap. Successful checks restore the regular interval (one day by default). The default jitter is 20%.
+
+Before installation Desktop requires a fresh affirmative admission for the exact channel, platform, architecture and version. Each attempt has a three-second deadline. Transport failures and HTTP 408, 500, 502, 503 or 504 allow two more attempts after 250 and 750 ms. Revocation, mismatched coordinates, malformed JSON and redirects stop the check. Without approval the installer stays blocked. A previous approval cannot authorize another attempt.
+
 ## Intended release
 
 - macOS Apple Silicon, ad-hoc signed application / unsigned DMG, without Apple notarization.

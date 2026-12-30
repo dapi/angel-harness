@@ -9,6 +9,7 @@ export interface DesktopUpdateScheduleConfig {
   readonly intervalMs: number
   readonly maxBackoffMs: number
   readonly jitter: number
+  readonly retryMs?: number
 }
 
 /**
@@ -25,7 +26,7 @@ export function resolveDesktopUpdateScheduleConfig(env: NodeJS.ProcessEnv, backg
   if (!Number.isFinite(jitter) || jitter < 0 || jitter > 1 || maxBackoffMs < intervalMs) {
     throw new Error('desktop update: check jitter must be in [0, 1] and max backoff must cover the check interval')
   }
-  return { intervalMs, maxBackoffMs, jitter }
+  return { intervalMs, maxBackoffMs, jitter, ...(background ? { retryMs: Math.min(60_000, intervalMs) } : {}) }
 }
 
 /** One completion-based deadline shared by periodic, foreground, resume, and explicit checks. */
@@ -35,7 +36,7 @@ export class DesktopUpdateSchedule {
   private activeChecks = 0
   private disposed = false
   private nextCheck = -Infinity
-  private delay: number
+  private failureDelay: number | undefined
 
   /**
    * @param updates - Coordinator that joins network checks and retains prepared packages.
@@ -50,9 +51,7 @@ export class DesktopUpdateSchedule {
     private readonly random: () => number = Math.random,
     private readonly now: () => number = () => performance.now(),
     private readonly onAvailable?: (version: string) => void,
-  ) {
-    this.delay = config.intervalMs
-  }
+  ) {}
 
   /**
    * Start immediately when due; explicit requests bypass the deadline and share in-flight work.
@@ -99,9 +98,12 @@ export class DesktopUpdateSchedule {
   private schedule(failed: boolean): void {
     if (this.disposed) return
     const { intervalMs, maxBackoffMs, jitter } = this.config
-    this.delay = failed ? Math.min(maxBackoffMs, this.delay * 2) : intervalMs
-    const lower = Math.max(1_000, this.delay * (1 - jitter))
-    const upper = Math.min(maxBackoffMs, this.delay * (1 + jitter))
+    // A failed startup poll should not suppress Angel updates for two days.
+    const firstRetry = this.config.retryMs ?? intervalMs * 2
+    this.failureDelay = failed ? Math.min(maxBackoffMs, this.failureDelay === undefined ? firstRetry : this.failureDelay * 2) : undefined
+    const base = this.failureDelay ?? intervalMs
+    const lower = Math.max(1_000, base * (1 - jitter))
+    const upper = Math.min(maxBackoffMs, base * (1 + jitter))
     const delay = Math.round(lower + (upper - lower) * this.random())
     this.nextCheck = this.now() + delay
     this.timer = setTimeout(() => {

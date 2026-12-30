@@ -47,6 +47,20 @@ describe('ordinary update polling', () => {
     expect(download).toHaveBeenCalledExactlyOnceWith('1.1.0-nightly.1')
     expect(await download.mock.results[0]?.value).toMatchObject({ phase: 'ready' })
   })
+  it('retries Angel feed failures after one and two minutes and resumes daily checks on success', async () => {
+    const f = fixture()
+    const schedule = new DesktopUpdateSchedule(f.coordinator, resolveDesktopUpdateScheduleConfig({}, true), () => 0.5)
+    cleanup.push(() => { schedule.dispose() })
+    f.checkForUpdates.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'))
+    await schedule.check()
+    for (const [calls, delay] of [[2, 60_000], [3, 120_000], [4, 86_400_000]] as const) {
+      await vi.advanceTimersByTimeAsync(delay - 1)
+      expect(f.checkForUpdates).toHaveBeenCalledTimes(calls - 1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(f.checkForUpdates).toHaveBeenCalledTimes(calls)
+    }
+  })
+
   it('checks immediately, doubles failed delays up to the cap, and resets after success', async () => {
     const f = fixture()
     f.checkForUpdates.mockRejectedValue(new Error('offline'))
