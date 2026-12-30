@@ -10,9 +10,10 @@ export class DesktopUpdateHttpExecutor extends ElectronHttpExecutor {
    * @param idleTimeoutMs - Maximum silence before headers or between response chunks, not a total download deadline.
    * @param proxyLogin - Existing updater login event forwarding.
    * @param origin - Fixed Angel HTTPS origin; omitted for the legacy updater. Angel requests cannot redirect.
+   * @param checkedVersion Current target confirmed by the latest feed check.
    */
   constructor(private readonly idleTimeoutMs: number, proxyLogin?: ConstructorParameters<typeof ElectronHttpExecutor>[0],
-    private readonly origin?: string) {
+    private readonly origin?: string, private readonly checkedVersion?: () => string | undefined) {
     super(proxyLogin)
     if (!Number.isSafeInteger(idleTimeoutMs) || idleTimeoutMs < 1000 || idleTimeoutMs > 2_147_483_647) {
       throw new Error('desktop update: HTTP idle timeout must be an integer from 1000 through 2147483647')
@@ -21,7 +22,8 @@ export class DesktopUpdateHttpExecutor extends ElectronHttpExecutor {
 
   override download(url: URL, destination: string, options: Parameters<ElectronHttpExecutor['download']>[2]): Promise<string> {
     if (this.origin === undefined || !options.sha512) return super.download(url, destination, options)
-    return downloadAngelArtifact(this, url, destination, options)
+    if (url.origin !== this.origin) return Promise.reject(new Error('desktop update: request outside the packaged Angel origin'))
+    return downloadAngelArtifact(this, url, destination, options, this.checkedVersion?.())
   }
 
   override createRequest(options: RequestOptions, callback: (response: IncomingMessage) => void): ClientRequest {

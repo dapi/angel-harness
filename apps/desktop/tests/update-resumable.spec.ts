@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -25,8 +25,12 @@ const rest: Reply = [206, 'def', 3, 'bytes 3-5/6']
 const full: Reply = [200, 'abcdef', 6]
 
 function transfer(...replies: Reply[]) {
+  return start(undefined, replies)
+}
+
+function start(version: string | undefined, replies: Reply[], content = 'abcdef', route = 'file') {
   const ranges: string[] = []
-  const executor = new DesktopUpdateHttpExecutor(5000, undefined, 'https://updates.example.test')
+  const executor = new DesktopUpdateHttpExecutor(5000, undefined, 'https://updates.example.test', () => version)
   const token = new EventEmitter() as Parameters<typeof executor.download>[2]['cancellationToken']
   const onProgress = vi.fn()
   vi.spyOn(ElectronHttpExecutor.prototype, 'createRequest').mockImplementation((options, callback) => {
@@ -52,9 +56,9 @@ function transfer(...replies: Reply[]) {
       },
     }).once('response', callback)
   })
-  const path = join(dir, 'artifact')
-  const result = executor.download(new URL('https://updates.example.test/file'), path, {
-    cancellationToken: token, onProgress, sha512: createHash('sha512').update('abcdef').digest('base64'),
+  const path = join(dir, version ? 'pending' : '.', 'artifact')
+  const result = executor.download(new URL(route, 'https://updates.example.test/'), path, {
+    cancellationToken: token, onProgress, sha512: createHash('sha512').update(content).digest('base64'),
   })
   return { result, ranges, token, path, onProgress }
 }
@@ -103,4 +107,57 @@ it('uses the actual flushed byte count after Electron resets a live response', a
   await t.result
   expect(t.ranges).toEqual(['full', 'bytes=3-'])
   expect(await readFile(t.path, 'utf8')).toBe('abcdef')
+})
+
+async function leavePartial() {
+  const pending = join(dir, 'pending')
+  await mkdir(pending)
+  const down: Reply = [503, '', 0]
+  const first = start('1.2.3', [cut, down, down, down, down, down])
+  await expect(first.result).rejects.toThrow('503')
+  await rm(pending, { recursive: true })
+  const files = await readdir(dir)
+  expect(files).toHaveLength(1)
+  const path = join(dir, String(files[0]))
+  expect(await readFile(path, 'utf8')).toBe('abc')
+  await mkdir(pending)
+  return path
+}
+
+it('resumes after a fresh feed check and replacement of the updater pending directory', async () => {
+  await leavePartial()
+  const next = start('1.2.3', [rest])
+  await next.result
+  expect(next.ranges).toEqual(['bytes=3-'])
+  expect(await readFile(next.path, 'utf8')).toBe('abcdef')
+  expect(await readdir(dir)).toEqual(['pending'])
+})
+
+it.each([
+  ['1.2.4', 'abcdef', 'file'],
+  ['1.2.3', 'uvwxyz', 'file'],
+  ['1.2.3', 'abcdef', 'other'],
+] as const)('discards an unrelated partial for %s %s %s', async (version, content, route) => {
+  await leavePartial()
+  const next = start(version, [[200, content, 6]], content, route)
+  await next.result
+  expect(next.ranges).toEqual(['full'])
+  expect(await readdir(dir)).toEqual(['pending'])
+})
+
+it('verifies a completed partial before handoff without downloading it again', async () => {
+  await writeFile(await leavePartial(), 'abcdef')
+  const next = start('1.2.3', [])
+  await next.result
+  expect(next.ranges).toEqual([])
+  expect(await readFile(next.path, 'utf8')).toBe('abcdef')
+})
+
+it('restarts once if a saved prefix fails verification and never hands off corrupt bytes', async () => {
+  await writeFile(await leavePartial(), 'xyz')
+  const next = start('1.2.3', [rest, [200, 'broken', 6]])
+  await expect(next.result).rejects.toThrow('SHA-512')
+  expect(next.ranges).toEqual(['bytes=3-', 'full'])
+  expect(await readdir(join(dir, 'pending'))).toEqual([])
+  expect(await readdir(dir)).toEqual(['pending'])
 })

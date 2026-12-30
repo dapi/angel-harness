@@ -93,6 +93,7 @@ export class DesktopUpdateCoordinator {
         Number(process.env.DSH_DESKTOP_UPDATE_HTTP_IDLE_TIMEOUT_MS ?? 60_000),
         (authInfo, callback) => { updater.emit('login', authInfo, callback) },
         installPolicy?.origin,
+        () => this.candidate,
       )
     }
     this.updater.autoDownload = false
@@ -329,12 +330,13 @@ export class DesktopUpdateCoordinator {
 
   private async doCheck(): Promise<DesktopUpdateState> {
     const generation = this.generation
+    const stale = (): boolean => generation !== this.generation || this.disposed
     const ready = this.readyVersion
     try {
       this.assertLive()
       if (!this.enabled()) throw new Error('desktop update: this application has no packaged update source')
       const result = await this.updater.checkForUpdates()
-      if (generation !== this.generation || this.disposed) return this.current
+      if (stale()) return this.current
       if (result === null) throw new Error('desktop update: no check result was returned')
       this.cancellation = result.cancellationToken
       const version = result.updateInfo.version
@@ -345,15 +347,15 @@ export class DesktopUpdateCoordinator {
         this.release = { kind: 'none' }
         this.cancellation = undefined
         await this.discard(this.updater)
-        if (generation !== this.generation || this.disposed) return this.current
+        if (stale()) return this.current
         // Discard retires the library's feed state too; read it again before a transfer.
-        return this.doCheck()
+        return await this.doCheck()
       }
       this.release = result.isUpdateAvailable && gt(version, this.currentVersion())
         ? { kind: 'checked', version } : { kind: 'none' }
       return this.setState(this.candidate === undefined ? { phase: 'idle' } : { phase: 'available', version })
     } catch (error) {
-      if (generation !== this.generation || this.disposed) return this.current
+      if (stale()) return this.current
       return this.failure(error, 'check')
     }
   }
