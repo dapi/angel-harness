@@ -1,3 +1,4 @@
+import { isBudgetFailure } from './budget.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 /** Register the Chat Conversation target, renderers, stats, and details surface. */
 import type {} from '@deepseek-ai/dsh-client-ui-file-drag/client'
@@ -126,7 +127,7 @@ export function apply(ctx: Context): void {
               if (event.type !== 'turn/end' || event.data.reason.kind !== 'error') continue
               const { code } = event.data.reason.error
               if (quotaNoticeHolds.size > 0 || (code !== 'QUOTA' && code !== 'ACCOUNT_QUOTA')) continue
-              quotaNotice.set({ code, seq: ++quotaNoticeSeq })
+              quotaNotice.set({ code, seq: ++quotaNoticeSeq, budget: isBudgetFailure(code, event.data.reason.error.message) })
             }
           })
         }
