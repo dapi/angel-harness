@@ -4,7 +4,6 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import type { GenerateOptions } from '@deepseek-ai/dsh-llm'
 import { AccountDomain } from '../src/domain.ts'
 import { checkChatOrganization } from '../src/organizations.ts'
 import type { Grant, SecureStore } from '../src/secure-store.ts'
@@ -121,7 +120,7 @@ test('a conversation is pinned across restarts, user changes and late calls, inc
   const dir = await mkdtemp(join(tmpdir(), 'angel-chat-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const turn = (history: boolean, sessionId: string | undefined = 'one') =>
-    ({ sessionId, messages: [{ role: history ? 'assistant' : 'user', content: 'hello' }] } as GenerateOptions)
+    ({ sessionId, messages: [{ role: history ? 'assistant' : 'user' }] } as const)
   await checkChatOrganization(dir, 'me', 'a', turn(false))
   await checkChatOrganization(dir, 'me', 'a', turn(true))
   await assert.rejects(checkChatOrganization(dir, 'me', 'b', turn(true)))
