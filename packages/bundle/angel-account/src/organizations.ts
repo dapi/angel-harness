@@ -81,7 +81,8 @@ const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 
 /** A chat keeps its original account and company across restarts, including when the same model exists elsewhere. */
 export async function checkChatOrganization(
-  directory: string, account: string, organization: string, options: GenerateOptions,
+  directory: string, account: string, organization: string,
+  options: Pick<GenerateOptions, 'sessionId'> & { messages: readonly Pick<GenerateOptions['messages'][number], 'role'>[] },
 ): Promise<void> {
   const history = options.messages.some(message => message.role === 'assistant' || message.role === 'tool')
   if (!options.sessionId) {
