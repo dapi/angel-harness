@@ -75,6 +75,29 @@ function fixture(channel: 'nightly' | 'stable' = 'nightly', version = '1.1.0-alp
 }
 
 describe('desktop update coordinator', () => {
+  it('verifies a cached Angel update without publishing download progress', async () => {
+    const f = fixture('stable', undefined, undefined, { admit: async () => 'allowed', failureMessage: failure => failure })
+    const version = '1.1.0-rc.2'
+    f.downloadUpdate.mockImplementationOnce(async () => {
+      expect(f.coordinator.state).toEqual({ phase: 'verifying', version })
+      f.events.emit('update-downloaded', { version })
+      return ['cached-package']
+    })
+    await f.coordinator.check()
+    await f.coordinator.download(version)
+    expect(f.states.map(state => state.phase)).toEqual(['available', 'verifying', 'ready'])
+  })
+
+  it('shows Angel transfer progress only after the cache check reports real progress', async () => {
+    const f = fixture('stable', undefined, undefined, { admit: async () => 'allowed', failureMessage: failure => failure })
+    await f.coordinator.check()
+    await f.coordinator.download('1.1.0-rc.2')
+    expect(f.states.filter(state => state.phase === 'downloading')).toEqual([
+      { phase: 'downloading', version: '1.1.0-rc.2', percent: 58 },
+    ])
+    expect(f.states.slice(-2).map(state => state.phase)).toEqual(['verifying', 'ready'])
+  })
+
   it.each(['quit', 'restart'] as const)('authorizes the prepared version after task shutdown for %s', async (mode) => {
     const admit = vi.fn(async () => 'allowed' as const)
     const f = fixture('stable', undefined, undefined, { admit, failureMessage: failure => failure })

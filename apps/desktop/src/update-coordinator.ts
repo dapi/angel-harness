@@ -211,7 +211,11 @@ export class DesktopUpdateCoordinator {
       this.assertLive()
       if (this.candidate === undefined) throw new Error('desktop update: no checked update is available')
       if (version !== this.candidate) throw new Error('desktop update: download confirmation is stale')
-      this.setState({ phase: 'downloading', version, percent: 0 })
+      // electron-updater validates the pending archive before starting a transfer.
+      // A cache hit goes straight to readiness without any download-progress events.
+      this.setState(this.installPolicy === undefined
+        ? { phase: 'downloading', version, percent: 0 }
+        : { phase: 'verifying', version })
       try {
         await this.updater.downloadUpdate(this.cancellation)
         if (generation !== this.generation || this.disposed) return this.current
