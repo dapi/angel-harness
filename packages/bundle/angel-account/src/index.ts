@@ -4,6 +4,7 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import Schema from '@deepseek-ai/schemastery'
 import { PiAiAdapter, resolveProfiles } from '@deepseek-ai/dsh-llm-pi-ai'
 import { LlmAdapter, LlmError, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
+import { checkChatOrganization } from './organizations.ts'
 import { AccountDomain, OpenIdDriver } from './domain.ts'
 import { KeychainGrantStore, PassGrantStore, type SecureStore } from './secure-store.ts'
 import { accountRemoteInfo } from './remote-info.ts'
@@ -103,10 +104,12 @@ export default class AngelAccount extends TypertRemoteService {
     const inferenceOrigin = config.inferenceOrigin ?? config.gatewayOrigin
     const adapter = new PiAiAdapter({
       profiles: () => this.profiles,
-      resolveApiKey: async () => {
+      resolveApiKey: async (_provider, profile) => {
         try {
           await this.ready
-          return (await this.account().authorize(inferenceOrigin + '/v1/chat/completions')).headers.authorization.slice(7)
+          const lease = await this.account().authorize(inferenceOrigin + '/v1/chat/completions')
+          if (profile.headers?.['x-angel-context'] !== lease.headers['x-angel-context']) throw new Error('Stale catalog')
+          return lease.headers.authorization.slice(7)
         } catch {
           throw new LlmError('Sign in to Angel Gateway to use this model.', 'MISSING_CREDENTIAL')
         }
@@ -123,6 +126,12 @@ export default class AngelAccount extends TypertRemoteService {
     })
     const account = () => this.account()
     const ready = () => this.ready
+    const refreshAfterError = async (lease: Awaited<ReturnType<AccountDomain['authorize']>>) => {
+      if (lease.chatScope && !lease.signal.aborted && lease.generation === account().snapshot().generation) {
+        // Recheck permissions only. Never retry a failed completion in a new context.
+        await this.updateCatalog(lease.generation).catch(() => {})
+      }
+    }
     class AccountAdapter extends LlmAdapter {
       override providerInfo(provider: string) {
         return adapter.providerInfo(provider)
@@ -154,25 +163,40 @@ export default class AngelAccount extends TypertRemoteService {
         const bound = await adapter.prepareCall(provider, model, signal)
         return {
           model: bound.model,
-          stream: (options: GenerateOptions) => {
+          stream: async function* (options: GenerateOptions) {
+            if (lease.chatScope)
+              await checkChatOrganization(privateRuntimeDir, lease.chatScope.account, lease.chatScope.organization, options)
             if (lease.generation !== account().snapshot().generation || lease.signal.aborted)
               throw new LlmError('Angel account changed. Retry after signing in.', 'MISSING_CREDENTIAL')
-            return bound.stream({
-              ...options,
-              messages: angelPromptMessages(options.messages),
-              signal: AbortSignal.any([lease.signal, ...(options.signal ? [options.signal] : [])]),
-            })
+            try {
+              yield* bound.stream({
+                ...options,
+                messages: angelPromptMessages(options.messages),
+                signal: AbortSignal.any([lease.signal, ...(options.signal ? [options.signal] : [])]),
+              })
+            } catch (error) {
+              await refreshAfterError(lease)
+              throw error
+            }
           },
         }
       }
       async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
         await ready()
         const lease = await account().authorize(inferenceOrigin + '/v1/chat/completions')
-        yield* adapter.stream({
-          ...options,
-          messages: angelPromptMessages(options.messages),
-          signal: AbortSignal.any([lease.signal, ...(options.signal ? [options.signal] : [])]),
-        })
+        if (lease.chatScope)
+          await checkChatOrganization(privateRuntimeDir, lease.chatScope.account, lease.chatScope.organization, options)
+        lease.signal.throwIfAborted()
+        try {
+          yield* adapter.stream({
+            ...options,
+            messages: angelPromptMessages(options.messages),
+            signal: AbortSignal.any([lease.signal, ...(options.signal ? [options.signal] : [])]),
+          })
+        } catch (error) {
+          await refreshAfterError(lease)
+          throw error
+        }
       }
     }
     ctx.llm.registerAdapter(['angel-gateway'], new AccountAdapter())
@@ -181,7 +205,7 @@ export default class AngelAccount extends TypertRemoteService {
         () =>
           child.agentDefaultModel.registerManagedSelection(() => {
             const state = this.domain?.snapshot().state
-            if (state !== 'ready' && state !== 'signingin') return undefined
+            if (state !== 'ready' && state !== 'signingin' && state !== 'choose-organization' && state !== 'checking-access') return undefined
             const [model] = this.models
             // Keep the saved default hidden during login or a failed catalog read.
             return {
@@ -269,6 +293,16 @@ export default class AngelAccount extends TypertRemoteService {
       signal: AbortSignal.any([lease.signal, AbortSignal.timeout(5000)]),
     })
     if (lease.generation !== this.account().snapshot().generation || lease.signal.aborted) return
+    if (lease.chatScope && (response.status === 403 || response.status === 409)) {
+      const body = await response.clone().json().catch(() => undefined) as { error?: { code?: string } } | undefined
+      if (lease.signal.aborted || this.account().snapshot().generation !== expectedGeneration) return
+      if (body?.error?.code !== 'access_denied') {
+        this.clearModels()
+        await this.account().changeOrganization()
+        this.catalog = undefined
+        return
+      }
+    }
     if (response.status === 401 || response.status === 403) {
       if (!this.account().reject(lease)) return
       this.catalog = undefined
@@ -280,6 +314,8 @@ export default class AngelAccount extends TypertRemoteService {
     this.profiles = resolveProfiles({
       'angel-gateway': {
         api: 'openai-completions',
+        ...(lease.headers['x-angel-context'] ? { headers: { 'x-angel-context': lease.headers['x-angel-context'] } } : {}),
+        ...(this.account().snapshot().organization ? { displayName: 'Angel · ' + this.account().snapshot().organization } : {}),
         baseURL: (this.config.inferenceOrigin ?? this.config.gatewayOrigin) + '/v1',
         models,
       },
@@ -352,13 +388,33 @@ export default class AngelAccount extends TypertRemoteService {
     this.clearModels()
     return this.account().logout()
   }
+  /** Choose one of the memberships returned to this signed-in account.
+   * @param membershipId Membership selected in the account settings.
+   */
+  @Remote
+  async selectOrganization(membershipId: string): Promise<void> {
+    await this.ready
+    await this.account().selectOrganization(membershipId)
+    await this.updateCatalog()
+  }
+
+  /** Stop work in this company and return to the organization picker. */
+  @Remote
+  async changeOrganization(): Promise<void> {
+    await this.ready
+    const changing = this.account().changeOrganization()
+    this.clearModels()
+    this.catalog = undefined
+    await changing
+  }
+
   /** Re-read the same account's permitted catalog; no account secrets enter UI. */
   @Remote
   async refreshCatalog(): Promise<void> {
     await this.ready
     const generation = this.account().snapshot().generation
     const state = this.account().snapshot().state
-    if (state === 'access-unavailable' || state === 'awaiting-invitation' || state === 'provisioning-pending')
+    if (state === 'choose-organization' || state === 'access-unavailable' || state === 'awaiting-invitation' || state === 'provisioning-pending')
       await this.account().refreshAccess()
     await this.updateCatalog(generation)
   }

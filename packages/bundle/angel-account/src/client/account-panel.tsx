@@ -25,6 +25,8 @@ interface Injected {
   cancel(): Promise<void>
   signOut(): Promise<void>
   refresh(): Promise<void>
+  choose(membershipId: string): Promise<void>
+  change(): Promise<void>
   acceptInvitation(token: string): Promise<void>
 }
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -33,7 +35,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 type Props = PropsRuntime<'settings.section'> & PropsLocale<'angel.account'> & InjectFace<Injected>
-function AccountPanel({ t, useAccount, signIn, cancel, signOut, refresh, acceptInvitation }: Props) {
+export function AccountPanel({ t, useAccount, signIn, cancel, signOut, refresh, choose, change, acceptInvitation }: Props) {
   const { view, failed, revokeIncomplete } = useAccount(value => value)
   const [busy, setBusy] = useState(false)
   const [invitation, setInvitation] = useState('')
@@ -46,7 +48,7 @@ function AccountPanel({ t, useAccount, signIn, cancel, signOut, refresh, acceptI
     }
   }
   const status =
-    view?.state === 'ready'
+    view?.state === 'choose-organization' ? 'choose' : view?.state === 'ready'
       ? 'ready'
       : view?.state === 'signingin'
         ? 'signingin'
@@ -63,10 +65,26 @@ function AccountPanel({ t, useAccount, signIn, cancel, signOut, refresh, acceptI
                   : view?.state === 'access-unavailable'
                     ? 'accessUnavailable'
                     : 'unavailable'
-  const canCheckAccess = ['awaitingInvitation', 'provisioningPending', 'accessUnavailable'].includes(status)
+  const canCheckAccess = ['choose', 'awaitingInvitation', 'provisioningPending', 'accessUnavailable'].includes(status)
   return (
     <section className="angel-account-panel">
-      <h2>{t('heading')}</h2>
+      <h2>{t(status === 'choose' ? 'choose' : 'heading')}</h2>
+      {status === 'choose' ? (
+        <>
+          <p>{t(view?.organizations?.length ? 'chooseHelp' : 'noCompany')}</p>
+          <div className="angel-account-actions angel-account-companies">
+            {view?.organizations?.map(row => (
+              <button key={row.membership_id} disabled={busy || row.availability !== 'ready'}
+                onClick={() => { void run(() => choose(row.membership_id)) }}>
+                {row.name}
+                {view.organizations?.some(other => other.name === row.name && other.membership_id !== row.membership_id)
+                  ? ' · ' + row.organization_id.slice(-8) : ''}
+                {row.availability === 'ready' ? ' →' : ' · ' + t(row.availability)}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
       <dl>
         <dt>{t('status')}</dt>
         <dd>{t(status)}</dd>
@@ -76,6 +94,7 @@ function AccountPanel({ t, useAccount, signIn, cancel, signOut, refresh, acceptI
             <dd>{view.subject}</dd>
           </>
         ) : null}
+        {view?.organization ? <><dt>{t('organization')}</dt><dd>{view.organization}</dd></> : null}
         <dt>{t('models')}</dt>
         <dd>
           {view?.catalog === 'loading'
@@ -149,6 +168,11 @@ function AccountPanel({ t, useAccount, signIn, cancel, signOut, refresh, acceptI
         ) : null}
         {status === 'ready' ? (
           <>
+            {view?.organization ? (
+              <button disabled={busy} onClick={() => {
+                if (window.confirm(t('confirmChange'))) void run(change)
+              }}>{t('change')}</button>
+            ) : null}
             <button
               disabled={busy || view?.catalog === 'loading'}
               onClick={() => {
@@ -214,7 +238,9 @@ export function apply(ctx: Context): void {
       listeners.delete(listener)
     }
   }
-  const call = async <T,>(method: string, args: { token?: string; presentation?: LoginPresentation } = {}): Promise<T> => {
+  const call = async <T,>(
+    method: string, args: { membershipId?: string; token?: string; presentation?: LoginPresentation } = {},
+  ): Promise<T> => {
     const result = await connection.rpc.call('/api', `angelAccount/${method}`, { args }, lifecycle.signal)
     if (!result.ok) throw new Error('Angel account operation unavailable')
     return result.value as T
@@ -302,6 +328,12 @@ export function apply(ctx: Context): void {
         await call('refreshCatalog')
       })
     },
+    choose: async (membershipId) => {
+      await operation(async () => { await call('selectOrganization', { membershipId }) })
+    },
+    change: async () => {
+      await operation(async () => { await call('changeOrganization') })
+    },
     acceptInvitation: async (token) => {
       await operation(async () => {
         await call('acceptInvitation', { token })
@@ -339,16 +371,24 @@ export function apply(ctx: Context): void {
             const kind =
               starting || state === 'signingin' || state === 'checking-access' || (state === undefined && !snapshot.failed)
                 ? 'pending'
-                : state === 'ready' ||
+                : state === 'choose-organization' || state === 'ready' ||
                     state === 'awaiting-invitation' ||
                     state === 'provisioning-pending' ||
                     state === 'access-unavailable'
                   ? 'settings'
                   : 'sign-in'
-            const label = t(kind === 'pending' ? 'menuPending' : kind === 'settings' ? 'title' : 'menuSignIn')
+            const label = state === 'choose-organization' ? t('choose') : snapshot.view?.organization
+              ? t('title') + ' · ' + snapshot.view.organization
+              : t(kind === 'pending' ? 'menuPending' : kind === 'settings' ? 'title' : 'menuSignIn')
+            const settingsRequestId = state === 'choose-organization' ? snapshot.view?.generation : undefined
             const failureId = snapshot.view?.signInIssue === 'time' ? snapshot.view.generation : undefined
-            if (action?.kind !== kind || action.label !== label || action.failureId !== failureId)
-              action = { kind, label, ...(failureId === undefined ? {} : { failureId }) }
+            const contextLabel = state === 'ready' ? snapshot.view?.organization : undefined
+            if (action?.kind !== kind || action.label !== label || action.settingsRequestId !== settingsRequestId ||
+                action.failureId !== failureId || action.contextLabel !== contextLabel)
+              action = {
+                kind, label, ...(settingsRequestId === undefined ? {} : { settingsRequestId }),
+                ...(failureId === undefined ? {} : { failureId }), ...(contextLabel ? { contextLabel } : {}),
+              }
             return action
           },
           subscribe: (listener) => {

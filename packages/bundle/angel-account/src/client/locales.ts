@@ -1,5 +1,9 @@
 /** Client-owned account copy; no credential material belongs in these dictionaries. */
 export const en = {
+  choose: 'Choose an organization', change: 'Switch organization', organization: 'Organization',
+  chooseHelp: 'The selected organization pays for the requests in this session.', noCompany: 'There are no organizations with Harness access.',
+  confirmChange: 'Stop current requests and switch organizations? Start a separate conversation in the other organization.',
+  subscription_inactive: 'Subscription paused', provisioning: 'Preparing access',
   title: 'Angel account', heading: 'Connect to Angel Gateway', status: 'Status', subject: 'Account', models: 'Available models',
   signIn: 'Sign in', cancel: 'Cancel sign-in', signOut: 'Sign out', refresh: 'Refresh models',
   menuSignIn: 'Sign in to Angel', menuPending: 'Signing in to Angel…',
@@ -17,6 +21,10 @@ export const en = {
 }
 /** Russian account messages. */
 export const ru: typeof en = {
+  choose: 'Выберите организацию', change: 'Сменить организацию', organization: 'Организация',
+  chooseHelp: 'Запросы в этой сессии оплачивает выбранная организация.', noCompany: 'Нет организаций с доступом к Harness.',
+  confirmChange: 'Остановить текущие запросы и сменить организацию? Для другой компании понадобится отдельный чат.',
+  subscription_inactive: 'Подписка приостановлена', provisioning: 'Готовим доступ',
   title: 'Аккаунт Angel', heading: 'Подключение к Angel Gateway', status: 'Статус', subject: 'Аккаунт', models: 'Доступные модели',
   signIn: 'Войти', cancel: 'Отменить вход', signOut: 'Выйти', refresh: 'Обновить модели',
   menuSignIn: 'Войти в Angel', menuPending: 'Вход в Angel…',

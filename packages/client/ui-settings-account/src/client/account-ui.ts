@@ -6,6 +6,10 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 export interface PrimaryAccountAction {
   /** Failed attempt whose recovery instructions should be shown once. */
   readonly failureId?: number
+  /** Sign-in continuation that needs the account section, once per attempt. */
+  readonly settingsRequestId?: number
+  /** Active billing organization shown while the menu is closed. */
+  readonly contextLabel?: string
   readonly label: string
   readonly kind: 'sign-in' | 'pending' | 'settings'
 }

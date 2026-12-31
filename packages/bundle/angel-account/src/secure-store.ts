@@ -16,6 +16,7 @@ export interface Grant {
   refreshToken: string
   expiresAt: number
   invitationPending?: boolean
+  organization?: import('./organizations.ts').OrganizationSelection | null
 }
 /** A private grant store. Only a confirmed absent or empty record loads as undefined. */
 export interface SecureStore {
@@ -201,6 +202,9 @@ class OwnedGrantStore implements SecureStore {
         typeof grant.refreshToken !== 'string' ||
         typeof grant.expiresAt !== 'number' ||
         !Number.isFinite(grant.expiresAt) ||
+        (grant.organization != null && (typeof grant.organization.id !== 'string' ||
+          !/^angel-org-[a-f0-9]{32}$/.test(grant.organization.id) || typeof grant.organization.contextId !== 'string' ||
+          !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(grant.organization.contextId))) ||
         (grant.invitationPending !== undefined && typeof grant.invitationPending !== 'boolean')
       )
         throw new Error()
@@ -210,6 +214,7 @@ class OwnedGrantStore implements SecureStore {
         accessToken: grant.accessToken,
         refreshToken: grant.refreshToken,
         expiresAt: grant.expiresAt,
+        ...(grant.organization !== undefined ? { organization: grant.organization } : {}),
         ...(grant.invitationPending !== undefined ? { invitationPending: grant.invitationPending } : {}),
       }
     } catch {

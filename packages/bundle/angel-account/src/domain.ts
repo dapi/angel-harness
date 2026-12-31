@@ -3,7 +3,8 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { renderCallbackPage } from './callback-page.ts'
 import { DiscardedGrantError, type Grant, type SecureStore } from './secure-store.ts'
-import type { LoginPresentation } from './types.ts'
+import { OrganizationClient, type OrganizationSelection } from './organizations.ts'
+import type { OrganizationChoice, LoginPresentation } from './types.ts'
 
 class SignInTimeError extends Error {}
 
@@ -12,6 +13,7 @@ export type State =
   | 'signedout'
   | 'signingin'
   | 'ready'
+  | 'choose-organization'
   | 'checking-access'
   | 'access-unavailable'
   | 'awaiting-invitation'
@@ -28,10 +30,13 @@ export interface Snapshot {
   state: State
   subject?: string
   generation: number
+  organizations?: OrganizationChoice[]
+  organization?: string
 }
 /** Authorization scoped to a request and account generation. */
 export interface AuthLease {
-  headers: { authorization: string }
+  headers: { authorization: string; 'x-angel-context'?: string }
+  chatScope?: { account: string; organization: string }
   signal: AbortSignal
   generation: number
   revision: number
@@ -118,6 +123,7 @@ export class AccountDomain {
   private writes = Promise.resolve()
   private disposed = false
   private enrolled = false
+  private organizations: OrganizationChoice[] | undefined
   private accepting = false
   private readonly config: Readonly<AccountConfig>
   constructor(
@@ -147,7 +153,18 @@ export class AccountDomain {
    * @returns The current account snapshot.
    */
   snapshot(): Snapshot {
-    return { ...(this.timeCheckFailed ? { signInIssue: 'time' as const } : {}), state: this.state, ...(this.grant ? { subject: this.grant.subject } : {}), generation: this.generation }
+    const chosen = this.grant?.organization
+    const company = chosen && this.organizations?.find(row => row.organization_id === chosen.id)
+    const duplicate = company && this.organizations?.some(row =>
+      row.name === company.name && row.organization_id !== company.organization_id)
+    return {
+      ...(company ? { organization: duplicate ? company.name + ' · ' + company.organization_id.slice(-8) : company.name } : {}),
+      ...(this.organizations ? { organizations: this.organizations.map(row => ({ ...row })) } : {}),
+      ...(this.timeCheckFailed ? { signInIssue: 'time' as const } : {}),
+      state: this.state,
+      ...(this.grant ? { subject: this.grant.subject } : {}),
+      generation: this.generation,
+    }
   }
   private invalidate(): number {
     this.timeCheckFailed = false
@@ -158,6 +175,7 @@ export class AccountDomain {
     this.login = undefined
     this.refreshing = undefined
     this.grant = undefined
+    this.organizations = undefined
     this.enrolled = false
     this.accepting = false
     return this.generation
@@ -176,6 +194,7 @@ export class AccountDomain {
     if (generation !== this.generation || this.disposed) throw new Error('Account operation cancelled')
     const grant = {
       ...tokens,
+      ...(this.grant?.organization !== undefined ? { organization: this.grant.organization } : {}),
       issuer: this.config.issuer,
       ...(this.grant && 'invitationPending' in this.grant && this.grant.invitationPending === true
         ? { invitationPending: true }
@@ -319,21 +338,23 @@ export class AccountDomain {
       this.grant = grant
       this.authorizationRevision += 1
       this.enrolled = access === 'ready'
-      this.state = access
+      this.state = access === 'choose-organization' ? 'checking-access' : access
     })
+    if (access === 'choose-organization') await this.loadOrganizations(generation, true)
   }
 
   private async checkDevice(
     token: string,
     signal: AbortSignal,
-  ): Promise<'ready' | 'awaiting-invitation' | 'access-unavailable' | 'signinrequired'> {
+  ): Promise<'ready' | 'choose-organization' | 'awaiting-invitation' | 'access-unavailable' | 'signinrequired'> {
     signal.throwIfAborted()
     const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(DEVICE_TIMEOUT_MS)])
     try {
       const response = await withAbort(
         this.request(this.config.gatewayOrigin + '/api/v1/devices/register', {
           method: 'POST',
-          headers: { authorization: `Bearer ${token}` },
+          headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ capabilities: ['organization_sessions_v1'] }),
           signal: requestSignal,
           redirect: 'error',
         }),
@@ -341,7 +362,9 @@ export class AccountDomain {
       )
       if (response.status === 403) return 'awaiting-invitation'
       if (response.status === 401) return 'signinrequired'
-      return response.ok ? 'ready' : 'access-unavailable'
+      if (!response.ok) return 'access-unavailable'
+      const body = await response.json() as { organization_sessions_v1?: boolean }
+      return body.organization_sessions_v1 === true ? 'choose-organization' : 'ready'
     } catch {
       signal.throwIfAborted()
       return 'access-unavailable'
@@ -374,9 +397,95 @@ export class AccountDomain {
       if (generation !== this.generation) throw new Error('Account operation cancelled')
       this.grant = enrolledGrant
     }
+    if (access === 'choose-organization') {
+      await this.loadOrganizations(generation, this.grant?.organization === undefined)
+      return
+    }
+    if (this.grant?.organization !== undefined) throw new Error('Organization session support required')
     this.enrolled = true
     this.state = 'ready'
   }
+
+  private async organizationClient(generation: number): Promise<OrganizationClient> {
+    const lease = await this.productAuthorization()
+    if (lease.generation !== generation) throw new Error('Account changed')
+    return new OrganizationClient(this.config.gatewayOrigin, this.request, lease.headers.authorization, lease.signal)
+  }
+
+  private async saveOrganization(generation: number, choice: OrganizationSelection | null): Promise<void> {
+    await this.storage(async () => {
+      if (!this.grant || generation !== this.generation) throw new Error('Account changed')
+      const grant = { ...this.grant, organization: choice }
+      await this.store.save(grant)
+      if (generation !== this.generation) throw new Error('Account changed')
+      this.grant = grant
+      this.authorizationRevision++
+      this.enrolled = choice !== null
+      this.state = choice ? 'ready' : 'choose-organization'
+    })
+  }
+
+  private async loadOrganizations(generation: number, auto: boolean): Promise<void> {
+    try {
+      this.enrolled = false
+      const api = await this.organizationClient(generation)
+      const choices = await api.list()
+      if (generation !== this.generation) throw new Error('Account changed')
+      this.organizations = choices
+      const saved = this.grant?.organization
+      if (saved && choices.some(row => row.organization_id === saved.id && row.availability === 'ready') &&
+          await api.valid(saved)) {
+        if (generation !== this.generation) throw new Error('Account changed')
+        this.enrolled = true
+        this.state = 'ready'
+        return
+      }
+      const single = choices.length === 1 ? choices[0] : undefined
+      const selection = auto && single?.availability === 'ready' ? await api.open(single) : null
+      await this.saveOrganization(generation, selection)
+    } catch {
+      if (generation === this.generation) this.state = 'access-unavailable'
+    }
+  }
+
+  /** Open a listed membership. Never grant a different company after a failed selection. */
+  async selectOrganization(membershipId: string): Promise<void> {
+    const choice = this.organizations?.find(row => row.membership_id === membershipId && row.availability === 'ready')
+    if (!choice || this.state !== 'choose-organization') throw new Error('Organization unavailable')
+    const generation = this.generation
+    this.state = 'checking-access'
+    try {
+      const api = await this.organizationClient(generation)
+      await this.saveOrganization(generation, await api.open(choice))
+    } catch {
+      if (generation === this.generation) await this.loadOrganizations(generation, false)
+      throw new Error('Organization unavailable')
+    }
+  }
+
+  /** Cancel existing leases before closing the current company and offering a new choice. */
+  async changeOrganization(): Promise<void> {
+    const selected = this.grant?.organization
+    if (!selected || this.state !== 'ready') throw new Error('Organization required')
+    this.state = 'checking-access'
+    this.enrolled = false
+    this.issued.abort()
+    this.issued = new AbortController()
+    const generation = ++this.generation
+    this.refreshing = undefined
+    try {
+      const api = await this.organizationClient(generation)
+      await api.close(selected)
+      await this.saveOrganization(generation, null)
+      if (generation !== this.generation) return
+      this.state = 'checking-access'
+      await this.loadOrganizations(generation, false)
+    } catch {
+      if (generation === this.generation) this.state = 'access-unavailable'
+      throw new Error('Organization change unavailable')
+    }
+  }
+
   /** Retry enrollment after operator provisioning; never replays an invitation. */
   async refreshAccess(): Promise<void> {
     if (!this.grant || this.disposed) throw new Error('Sign-in required')
@@ -499,7 +608,9 @@ export class AccountDomain {
     if (generation !== this.generation || !this.grant || this.disposed) throw new Error('Sign-in required')
     if (!this.enrolled) throw new Error('Angel access required')
     return {
-      headers: { authorization: `Bearer ${this.grant.accessToken}` },
+      headers: { authorization: `Bearer ${this.grant.accessToken}`,
+        ...(this.grant.organization ? { 'x-angel-context': this.grant.organization.contextId } : {}) },
+      ...(this.grant.organization ? { chatScope: { account: this.grant.subject, organization: this.grant.organization.id } } : {}),
       signal: this.issued.signal,
       generation: this.generation,
       revision: this.authorizationRevision,

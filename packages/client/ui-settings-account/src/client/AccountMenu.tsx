@@ -49,15 +49,15 @@ export function AccountMenu({
   const [busy, setBusy] = useState(false)
   const [primaryFailed, setPrimaryFailed] = useState(false)
   const primary = usePrimaryAccountAction?.(value => value)
-  const shownFailure = useRef<number | undefined>(undefined)
+  const shownRequest = useRef<number | undefined>(undefined)
   useEffect(() => {
-    const id = primary?.failureId
+    const id = primary?.settingsRequestId ?? primary?.failureId
     const contribution = primarySignIn?.()
-    if (id !== undefined && id !== shownFailure.current && contribution) {
-      shownFailure.current = id
+    if (id !== undefined && id !== shownRequest.current && contribution) {
+      shownRequest.current = id
       openSettings(contribution.sectionId)
     }
-  }, [primary?.failureId, primarySignIn, openSettings])
+  }, [primary?.settingsRequestId, primary?.failureId, primarySignIn, openSettings])
   const [signOutImpact, setSignOutImpact] = useState<boolean | 'unknown'>()
   const requestSignOut = async () => {
     setBusy(true)
@@ -82,14 +82,14 @@ export function AccountMenu({
     {expiryNotice && <Toast text={t('sessionExpired')} onDone={() => { setExpiryNotice(false) }} />}
     {primaryFailed && <Toast text={t('failureTitle')} onDone={() => { setPrimaryFailed(false) }} />}
     <Menu open={open} side="top" portal autoFocus className={css.anchor} listClassName={signedIn ? undefined : css.signedOutMenu}
-      anchor={<button ref={trigger} type="button" className={css.trigger} data-collapsed={!wide} data-signed-out={!signedIn} aria-label={t('menu')}
+      anchor={<button ref={trigger} type="button" className={css.trigger} title={primary?.contextLabel} data-collapsed={!wide} data-signed-out={!signedIn} aria-label={t('menu')}
         aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(value => !value) }}>
         {signedIn
           ? <span className={css.avatar} data-avatar-status={account.avatar?.status}>
             <AccountAvatar avatar={account.avatar} avatarFailed={avatarFailed} />
           </span>
           : <IconEllipsisOutlineMedium size={14} />}
-        {wide && <span className={css.label}>{signedIn ? label : t('more')}</span>}
+        {wide && <span className={css.label}>{primary?.contextLabel ?? (signedIn ? label : t('more'))}</span>}
       </button>}
       items={[
         ...(navigationEntries ?? []).map(entry => ({
