@@ -262,6 +262,14 @@ it('uses the primary account sign-in and keeps a separate DeepSeek sign-out', as
   expect(openSettings).toHaveBeenCalledExactlyOnceWith('angel-account')
   failed(2)
   expect(openSettings).toHaveBeenCalledTimes(2)
+  const choose = () => view.rerender(<AccountMenu {...props}
+    usePrimaryAccountAction={select => select({ ...settings, settingsRequestId: 3 })} />)
+  choose()
+  choose()
+  expect(openSettings).toHaveBeenCalledTimes(3)
+  view.rerender(<AccountMenu {...props}
+    usePrimaryAccountAction={select => select({ ...settings, contextLabel: 'Север' })} />)
+  expect(screen.getByRole('button', { name: en.menu }).textContent).toContain('Север')
 })
 
 it.each([true, false])('keeps the account inset local through sign-in changes with wide=%s', async (wide) => {
