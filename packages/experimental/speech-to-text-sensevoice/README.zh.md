@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-此 Provider 在 Host CPU 上使用 SenseVoiceSmall ONNX 与 Silero VAD 识别语音。各平台的 sherpa-onnx Node 包包含 ONNX Runtime；用户无需 Python、编译器或模型转换。启用时检查缓存资源，不加载模型或下载资源。 `modelFamily` 可选择多语言 Whisper Base，支持俄语提示和自动识别。
+此 Provider 在 Host CPU 上使用 SenseVoiceSmall 或多语言 Whisper Base ONNX 与 Silero VAD 识别语音。`modelFamily` 设置选择模型系列。Whisper 接受俄语提示，也支持自动检测。各平台的 sherpa-onnx Node 包包含 ONNX Runtime；用户无需 Python、编译器或模型转换。启用时检查缓存资源，不加载模型或下载资源。
 
 ## 目录
 
@@ -71,7 +71,7 @@ Host 在页面和 Session 变化期间拥有准备任务：检查资源、下载
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 仅使用 CPU。原生包面向 macOS arm64/x64、Linux glibc arm64/x64 和 Windows x64；Windows ARM64 与 Linux musl 尚非已验证部署目标。INT8 权重约 239 MB，FP32 约 938 MB，另需运行时和 VAD。模型内存大于文件大小，并随录音长度增长；安装提示属于估算。语言提示包括自动、中文、英语、粤语、日语和韩语。禁用插件保留模型缓存。桌面发行包仍需各平台签名和麦克风权限验收；Linux 桌面分发不属于此 Provider。
+- 仅使用 CPU。原生包面向 macOS arm64/x64、Linux glibc arm64/x64 和 Windows x64；Windows ARM64 与 Linux musl 尚非已验证部署目标。SenseVoice 的 INT8 权重约 239 MB，FP32 约 938 MB。Whisper Base 的 INT8 权重约 160 MB，FP32 约 292 MB。两者均另需运行时和 VAD。模型内存大于文件大小，并随录音长度增长；安装提示属于估算。语言提示包括自动、中文、英语、粤语、日语和韩语。禁用插件保留模型缓存。桌面发行包仍需各平台签名和麦克风权限验收；Linux 桌面分发不属于此 Provider。
 
 -----
 
