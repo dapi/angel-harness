@@ -23,15 +23,21 @@ export interface Asset {
   readonly bytes: number
 }
 
-interface RuntimeLock {
+interface ModelAssets {
   models: Record<Config['precision'], Asset>
   tokens: Asset
+  decoders?: Record<Config['precision'], Asset>
+}
+
+interface RuntimeLock extends ModelAssets {
+  whisper: ModelAssets
   vad: Asset
 }
 
 /** Prepared model and process paths, private to the local provider. */
 export interface RuntimePaths {
   readonly model: string
+  readonly decoder?: string
   readonly tokens: string
   readonly vad: string
   readonly worker: string
@@ -56,26 +62,35 @@ function resolveRuntime(config: Config) {
   const supported = ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64']
   if (!supported.includes(`${process.platform}-${process.arch}`)) throw new Error(`Local speech is unavailable for ${process.platform}-${process.arch}`)
   const lock = JSON.parse(readFileSync(new URL('../runtime/assets.json', import.meta.url), 'utf8')) as RuntimeLock
-  const modelRoot = config.modelDirectory ?? join(config.dataRoot, 'models', 'sensevoice-onnx')
+  const family = config.modelFamily ?? 'sensevoice'
+  const selected = family === 'whisper' ? lock.whisper : lock
+  const decoder = selected.decoders?.[config.precision]
+  const modelRoot = config.modelDirectory ?? join(config.dataRoot, 'models', `${family}-onnx`)
   const paths: RuntimePaths = {
-    model: join(modelRoot, lock.models[config.precision].name), tokens: join(modelRoot, lock.tokens.name),
+    model: join(modelRoot, selected.models[config.precision].name), tokens: join(modelRoot, selected.tokens.name),
+    ...(decoder ? { decoder: join(modelRoot, decoder.name) } : {}),
     vad: config.vadModelPath ?? join(config.dataRoot, 'models', 'silero', lock.vad.name),
     /* v8 ignore next -- built worker resolution is exercised by real Node and Electron process smokes */
     worker: fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? './worker.ts' : './worker.js', import.meta.url)),
   }
-  return { lock, modelRoot, paths }
+  const modelFiles: readonly (readonly [string, Asset])[] = [
+    [paths.model, selected.models[config.precision]], [paths.tokens, selected.tokens],
+    ...(paths.decoder && decoder ? [[paths.decoder, decoder] as const] : []),
+  ]
+  return { modelFiles, vad: lock.vad, modelRoot, paths }
 }
 
-async function verifyRuntime(config: Config, paths: RuntimePaths, lock: RuntimeLock, signal: AbortSignal): Promise<boolean> {
+async function verifyRuntime(config: Config, runtime: ReturnType<typeof resolveRuntime>, signal: AbortSignal): Promise<boolean> {
+  const { modelFiles, vad, paths } = runtime
   signal.throwIfAborted()
-  try { await Promise.all([paths.model, paths.tokens, paths.vad].map(path => access(path))) }
+  try { await Promise.all([...modelFiles.map(([path]) => path), paths.vad].map(path => access(path))) }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
     return false
   }
   const verified = [
-    ...config.modelDirectory === undefined ? [[paths.model, lock.models[config.precision]], [paths.tokens, lock.tokens]] as const : [],
-    ...config.vadModelPath === undefined ? [[paths.vad, lock.vad]] as const : [],
+    ...config.modelDirectory === undefined ? modelFiles : [],
+    ...config.vadModelPath === undefined ? [[paths.vad, vad]] as const : [],
   ]
   for (const [path, asset] of verified) if (!await matchesAsset(path, asset, signal)) return false
   signal.throwIfAborted()
@@ -89,8 +104,8 @@ async function verifyRuntime(config: Config, paths: RuntimePaths, lock: RuntimeL
  * @returns cached paths when all files exist and managed assets match their pinned size and hash; otherwise undefined.
  */
 export async function inspectRuntime(config: Config, signal: AbortSignal): Promise<RuntimePaths | undefined> {
-  const { lock, paths } = resolveRuntime(config)
-  return await verifyRuntime(config, paths, lock, signal) ? paths : undefined
+  const runtime = resolveRuntime(config)
+  return await verifyRuntime(config, runtime, signal) ? runtime.paths : undefined
 }
 
 /**
@@ -157,7 +172,8 @@ export async function downloadAsset(asset: Asset, root: string, signal: AbortSig
  */
 export async function prepareRuntime(_ctx: Context, config: Config, signal: AbortSignal,
   report: (state: SpeechPreparationState) => void = () => {}): Promise<RuntimePaths> {
-  const { lock, modelRoot, paths } = resolveRuntime(config)
+  const runtime = resolveRuntime(config)
+  const { modelFiles, modelRoot, paths, vad } = runtime
   const download = async (asset: Asset, root: string, step: 'model' | 'vad'): Promise<void> => {
     if (await matchesAsset(join(root, asset.name), asset, signal)) return
     const origins = config.modelOrigin === undefined ? config.modelOrigins : [config.modelOrigin]
@@ -174,14 +190,13 @@ export async function prepareRuntime(_ctx: Context, config: Config, signal: Abor
   }
   if (config.modelDirectory === undefined) {
     report({ phase: 'checking', step: 'model', startedAt: Date.now() })
-    await download(lock.models[config.precision], modelRoot, 'model')
-    await download(lock.tokens, modelRoot, 'model')
+    for (const [, asset] of modelFiles) await download(asset, modelRoot, 'model')
   }
   if (config.vadModelPath === undefined) {
     report({ phase: 'checking', step: 'vad', startedAt: Date.now() })
-    await download(lock.vad, join(config.dataRoot, 'models', 'silero'), 'vad')
+    await download(vad, join(config.dataRoot, 'models', 'silero'), 'vad')
   }
   report({ phase: 'checking', step: 'verify', startedAt: Date.now() })
-  if (!await verifyRuntime(config, paths, lock, signal)) throw new Error('Speech model verification failed: missing or corrupted model files')
+  if (!await verifyRuntime(config, runtime, signal)) throw new Error('Speech model verification failed: missing or corrupted model files')
   return paths
 }

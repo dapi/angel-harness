@@ -13,7 +13,9 @@ import { startRecognitionServer } from './process-server.ts'
 
 async function main(): Promise<void> {
   const raw: unknown = JSON.parse(z.string().parse(process.argv[2]))
-  const paths = z.object({ model: z.string().min(1), tokens: z.string().min(1), vad: z.string().min(1) }).parse(raw)
+  const paths = z.object({
+    model: z.string().min(1), decoder: z.string().min(1).optional(), tokens: z.string().min(1), vad: z.string().min(1),
+  }).parse(raw)
   const config = Object.assign(Config(z.record(z.string(), z.unknown()).parse(raw)), paths)
   const token = z.string().regex(/^[a-f0-9]{64}$/).parse(process.env.DSH_SPEECH_TOKEN)
   delete process.env.DSH_SPEECH_TOKEN

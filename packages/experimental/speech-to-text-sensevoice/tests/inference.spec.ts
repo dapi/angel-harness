@@ -56,6 +56,20 @@ it('loads one model pair, carries language changes, and copies VAD buffers for E
   expect(native.resets).toHaveBeenCalledTimes(2)
   expect(native.windows.at(-1)).toBe(100)
 })
+it('uses the multilingual Whisper encoder and decoder with the Russian hint', () => {
+  native.speech = true
+  native.texts = ['Проверка']
+  const transcribe = createTranscriber({
+    ...Config({ dataRoot: '/cache', modelFamily: 'whisper' }),
+    model: '/encoder', decoder: '/decoder', tokens: '/tokens', vad: '/vad',
+  })
+  expect(transcribe(wave(), 'ru').text).toBe('Проверка')
+  expect(native.configs.at(-1)).toMatchObject({
+    modelConfig: { whisper: { encoder: '/encoder', decoder: '/decoder', language: 'ru', task: 'transcribe' } },
+  })
+  transcribe(wave(), 'auto')
+  expect(native.configs.at(-1)).toMatchObject({ modelConfig: { whisper: { language: '' } } })
+})
 it('rejects unsupported language, malformed audio and recordings above the worker limit', () => {
   const transcribe = createTranscriber(Object.assign(Config({ dataRoot: '/cache', maxAudioBytes: 64 }), { model: '/model', tokens: '/tokens', vad: '/vad' }))
   expect(() => transcribe(wave(1), 'invalid')).toThrow('language')

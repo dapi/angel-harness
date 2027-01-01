@@ -49,7 +49,7 @@ it.each(['arm64', 'x64'] as const)('embeds stable in a prerelease macOS %s packa
     DSH_DESKTOP_MACOS_TEAM_ID: 'TEAMID1234',
     APPLE_KEYCHAIN_PROFILE: 'channel-test',
   }, 'darwin', arch)
-  expect(config.extraMetadata).toMatchObject({ version, dshDesktopUpdateChannel: 'stable' })
+  expect(config.extraMetadata).toMatchObject({ version, dshDesktopUpdateChannel: 'stable', dshAngelLocalVoice: true })
   if (arch === 'arm64') expect(config.extraMetadata).toMatchObject({ dshAngelReturnQualifiedTarget: 'mac-arm64', dshAngelManagedAccountTarget: 'mac-arm64' })
   else {
     expect(config.extraMetadata).not.toHaveProperty('dshAngelReturnQualifiedTarget')
@@ -91,7 +91,7 @@ it('accepts a stable prerelease in an unsigned Windows x64 configuration', () =>
     DSH_DESKTOP_UNSIGNED: '1',
     DSH_DESKTOP_ANGEL_RETURN_QUALIFIED: '1',
   }, 'win32', 'x64')
-  expect(config.extraMetadata).toMatchObject({ version })
+  expect(config.extraMetadata).toMatchObject({ version, dshAngelLocalVoice: true })
   expect(config.extraMetadata).not.toHaveProperty('dshAngelReturnQualifiedTarget')
   expect(config.extraMetadata.dshAngelManagedAccountTarget).toBe('win-x64')
   expect(config.extraMetadata.dshBuildTime).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)

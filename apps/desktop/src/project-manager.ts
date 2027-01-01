@@ -29,6 +29,7 @@ const PROJECT_NAME = '@deepseek-ai/dsh-desktop-runtime'
 const DSH_PACKAGE = '@deepseek-ai/dsh'
 const CORE_BUILD_PACKAGE = '@deepseek-ai/dsh-subprocess-local'
 const ANGEL_ACCOUNT_PACKAGE = '@deepseek-ai/dsh-angel-account'
+const VOICE_INPUT_PACKAGE = '@deepseek-ai/dsh-experimental-voice-input-bundle'
 const BASE_WEB_PROFILE = PROFILE_TEMPLATES.web
 if (!BASE_WEB_PROFILE) throw new Error('Desktop Web profile template is missing')
 const WEB_PROFILE: ProfileTemplate = {
@@ -62,16 +63,18 @@ function migrateProfileSettings(projectDir: string): void {
   }
 }
 
-function migrateManagedAngelAccount(projectDir: string): void {
+function migrateManagedBundle(projectDir: string, name: string,
+  marker: 'dshDesktopManagedAccount' | 'dshDesktopLocalVoice'): void {
   const manifest = readProfileManifest('dsh', projectDir)
-  if ('dshDesktopManagedAccount' in manifest && manifest.dshDesktopManagedAccount === true) return
+  const properties: Record<string, unknown> = { ...manifest }
+  if (properties[marker] === true) return
   const bundles = manifest.dsh?.profile?.bundles ?? []
   // A dependency without a selected layer is an explicit opt-out for a profile-owned copy.
-  const select = !bundles.includes(ANGEL_ACCOUNT_PACKAGE) && !Object.hasOwn(manifest.dependencies ?? {}, ANGEL_ACCOUNT_PACKAGE)
-  const managed = { ...manifest, dshDesktopManagedAccount: true }
+  const select = !bundles.includes(name) && !Object.hasOwn(manifest.dependencies ?? {}, name)
+  const managed = { ...manifest, [marker]: true }
   writeProfileManifest(projectDir, select ? {
     ...managed,
-    dsh: { ...manifest.dsh, profile: { ...manifest.dsh?.profile, bundles: [...bundles, ANGEL_ACCOUNT_PACKAGE] } },
+    dsh: { ...manifest.dsh, profile: { ...manifest.dsh?.profile, bundles: [...bundles, name] } },
   } : managed)
 }
 
@@ -98,17 +101,22 @@ export class DesktopProjectManager {
   /**
    * Load application metadata and prepare the external plugin profile without installing packages.
    * @param managedAngelAccount - Enroll a supported packaged Desktop profile in the bundled account layer once.
+   * @param localVoice - Enroll a packaged desktop profile in the bundled local voice layer once.
    */
-  async applyRelease(managedAngelAccount = false): Promise<void> {
+  async applyRelease(managedAngelAccount = false, localVoice = false): Promise<void> {
     await this.withLock(() => {
       // Validation only: an unreadable or mismatched runtime descriptor stops preparation before the Host starts.
       const runtime = readDesktopRuntime(this.runtime.dsh)
       if (managedAngelAccount && !runtime.sharedPackages.some(pkg => pkg.name === ANGEL_ACCOUNT_PACKAGE)) {
         throw new Error('desktop runtime: missing bundled Angel Gateway account; reinstall Angel')
       }
+      if (localVoice && !runtime.sharedPackages.some(pkg => pkg.name === VOICE_INPUT_PACKAGE)) {
+        throw new Error('desktop runtime: missing bundled local voice input; reinstall Angel')
+      }
       migrateProfileSettings(this.paths.profile)
       createPluginProfile(this.paths.profile)
-      if (managedAngelAccount) migrateManagedAngelAccount(this.paths.profile)
+      if (managedAngelAccount) migrateManagedBundle(this.paths.profile, ANGEL_ACCOUNT_PACKAGE, 'dshDesktopManagedAccount')
+      if (localVoice) migrateManagedBundle(this.paths.profile, VOICE_INPUT_PACKAGE, 'dshDesktopLocalVoice')
       removeLinkProjections(this.paths.profile)
     })
   }
